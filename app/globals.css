@@ -143,7 +143,21 @@ html, body {
 
 /* Section 9.4: visible focus on everything, including SVG shapes. */
 :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
-.zone:focus-visible, .box:focus-visible { outline: none; }
+/*
+  Clear the ring on :focus, not just :focus-visible.
+
+  Chromium's user agent stylesheet for SVG draws its focus ring on :focus,
+  unlike the HTML one, which draws it on :focus-visible. So clicking a zone
+  with a mouse leaves the ring on even though :focus-visible does not match.
+  The ring is 5px in the SVG's own user units, and the plan's viewBox is
+  "0 0 1 1" with preserveAspectRatio="none", so one user unit is the whole
+  plan. The ring scales to several hundred times the plan and paints it over
+  as one solid block in the browser's focus colour.
+
+  Our own focus indicator is the stroke below, still driven by :focus-visible,
+  so keyboard focus is unaffected.
+*/
+.zone:focus, .box:focus { outline: none; }
 .zone:focus-visible polygon, .box:focus-visible rect.body {
   stroke: var(--focus); stroke-width: 2.6;
 }
