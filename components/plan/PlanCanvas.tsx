@@ -22,6 +22,11 @@ type Props = {
   zones: PlanZone[]
   selectedZoneId?: string | null
   highlightedIds?: ReadonlySet<string>
+  /**
+   * The zone that was just tapped, while its elevation is still being fetched.
+   * It lights up and swells on the spot so the tap never feels dropped.
+   */
+  openingZoneId?: string | null
   onSelect: (zoneId: string) => void
 }
 
@@ -43,7 +48,7 @@ const TOUCH_MIN_PX = 44
  */
 export function PlanCanvas({
   planUrl, planWidth, planHeight, zones,
-  selectedZoneId, highlightedIds, onSelect,
+  selectedZoneId, highlightedIds, openingZoneId, onSelect,
 }: Props) {
   const ratio = planWidth > 0 && planHeight > 0 ? planWidth / planHeight : 4 / 3
 
@@ -97,7 +102,11 @@ export function PlanCanvas({
   }
 
   return (
-    <div className="relative w-full" style={{ aspectRatio: String(ratio) }}>
+    <div
+      className="plan relative w-full"
+      data-opening={Boolean(openingZoneId)}
+      style={{ aspectRatio: String(ratio) }}
+    >
       {/* eslint-disable-next-line @next/next/no-img-element -- signed Storage URL, 1h expiry, not a static asset */}
       <img
         src={planUrl}
@@ -113,7 +122,7 @@ export function PlanCanvas({
         role="group"
         aria-label="Storage areas on the floor plan"
       >
-        {decorated.map((z) => {
+        {decorated.map((z, i) => {
           const selected = z.id === selectedZoneId
           const hit = highlightedIds?.has(z.id) ?? false
           const pts = (p: Polygon) => p.map(([x, y]) => `${x},${y}`).join(' ')
@@ -123,7 +132,11 @@ export function PlanCanvas({
               className="zone"
               data-selected={selected}
               data-hit={hit}
-              style={{ '--tag-color': tagColor(z.colorTag) } as CSSProperties}
+              data-opening={z.id === openingZoneId}
+              style={{
+                '--tag-color': tagColor(z.colorTag),
+                '--i': i,
+              } as CSSProperties}
               tabIndex={0}
               role="button"
               aria-label={`${z.name}, ${z.itemCount} ${z.itemCount === 1 ? 'item' : 'items'}`}
@@ -136,7 +149,7 @@ export function PlanCanvas({
                 }
               }}
             >
-              <polygon points={pts(z.polygon)} />
+              <polygon className="body" points={pts(z.polygon)} />
               {z.outside && (
                 <line
                   className="leader"

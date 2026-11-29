@@ -1,6 +1,6 @@
 'use client'
 
-import { useMemo, useState } from 'react'
+import { useMemo, useState, type CSSProperties } from 'react'
 import Link from 'next/link'
 import { PlanCanvas } from '@/components/plan/PlanCanvas'
 import { ElevationCanvas } from '@/components/elevation/ElevationCanvas'
@@ -100,19 +100,20 @@ export function DemoApp() {
           />
           {hits && (
             <div
-              className="surface absolute left-0 right-0 top-[calc(100%+6px)] z-40 max-h-72 overflow-auto"
+              className="surface search-pop absolute left-0 right-0 top-[calc(100%+6px)] z-40 max-h-72 overflow-auto"
               style={{ boxShadow: 'var(--shadow)' }}
               role="listbox"
             >
               {hits.length === 0 && (
                 <p className="muted p-3 text-sm">No match. Try a category like camping or docs.</p>
               )}
-              {hits.map((h) => (
+              {hits.map((h, i) => (
                 <button
                   key={h.item.id}
                   role="option"
                   aria-selected={false}
-                  className="rule block w-full border-0 p-2.5 text-left text-sm last:border-b-0"
+                  className="search-hit rule block w-full border-0 p-2.5 text-left text-sm last:border-b-0"
+                  style={{ '--i': i } as CSSProperties}
                   onClick={() => openHit(h)}
                 >
                   {h.item.name}
@@ -151,23 +152,30 @@ export function DemoApp() {
               <>
                 <p className="eyebrow mb-1">{zoneWithCounts.room_label} / straight on view</p>
                 <h2 className="zonename mb-2">{zoneWithCounts.name}</h2>
-                <ElevationCanvas
-                  zone={zoneWithCounts}
-                  selectedContainerId={containerId}
-                  highlightedIds={highlighted}
-                  onSelect={setContainerId}
-                />
+                <div className="zone-arrive" key={zoneWithCounts.id}>
+                  <ElevationCanvas
+                    zone={zoneWithCounts}
+                    selectedContainerId={containerId}
+                    highlightedIds={highlighted}
+                    openItems={containerId ? items[containerId] ?? [] : []}
+                    onSelect={setContainerId}
+                  />
+                </div>
 
                 {selected && (
-                  <aside className="surface mt-3 p-4">
+                  <aside className="surface panel-in mt-3 p-4" key={selected.container.id}>
                     <h3 className="zonename">{selected.container.label}</h3>
                     <p className="mono muted mt-0.5 text-xs">
                       {zoneWithCounts.name} / {selected.shelfName}
                     </p>
 
                     <ul className="mt-3 list-none p-0">
-                      {(items[selected.container.id] ?? []).map((item) => (
-                        <li key={item.id} className="rule flex items-center justify-between gap-3 py-2 last:border-b-0">
+                      {(items[selected.container.id] ?? []).map((item, i) => (
+                        <li
+                          key={item.id}
+                          className="panel-row rule flex items-center justify-between gap-3 py-2 last:border-b-0"
+                          style={{ '--i': i } as CSSProperties}
+                        >
                           <span className="text-sm">{item.name}</span>
                           <button
                             className="muted text-xs underline underline-offset-2"
@@ -223,7 +231,7 @@ export function DemoApp() {
                 )}
               </>
             ) : (
-              <div className="surface flex h-full min-h-48 flex-col items-center justify-center p-8 text-center">
+              <div className="surface enter-fade flex h-full min-h-48 flex-col items-center justify-center p-8 text-center">
                 <p className="muted text-sm">
                   Pick a storage area on the plan and it appears here, drawn from the data.
                 </p>
