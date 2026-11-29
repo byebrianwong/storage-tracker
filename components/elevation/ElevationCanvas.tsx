@@ -2,6 +2,7 @@
 
 import type { CSSProperties } from 'react'
 import { layoutElevation } from '@/lib/elevation/layout'
+import { layoutOpenBox, pendingItems } from '@/lib/elevation/openBox'
 import { tagColor } from '@/lib/theme/tags'
 import type { ZoneWithLayout } from '@/lib/types'
 
@@ -10,22 +11,37 @@ type Props = {
   selectedContainerId?: string | null
   /** Container ids matched by the current search, drawn with the hot outline. */
   highlightedIds?: ReadonlySet<string>
+  /**
+   * Contents of the selected container, drawn inside it as the lid comes off.
+   * The list panel is the authoritative view; these are the same items, in the
+   * place they actually live.
+   */
+  openItems?: { id: string; name: string }[]
+  /** True while those contents are still loading, so the chips go in blank. */
+  openPending?: boolean
   onSelect?: (containerId: string) => void
 }
 
 /**
  * Section 6. A dumb mapping from layoutElevation() to SVG. All arithmetic lives
- * in the layout function; all colour lives in CSS custom properties.
+ * in the layout functions; all colour and all motion live in CSS custom
+ * properties.
+ *
+ * The animation follows the same split. This file writes two numbers onto each
+ * element — `--i`, the drawing order the layout assigned, and `--title-shift`,
+ * how far a label must move to clear an open box — and globals.css decides what
+ * those mean. Nothing here knows a duration.
  */
 export function ElevationCanvas({
-  zone, selectedContainerId, highlightedIds, onSelect,
+  zone, selectedContainerId, highlightedIds, openItems, openPending, onSelect,
 }: Props) {
   const layout = layoutElevation(zone)
 
   return (
     <svg
       viewBox={`0 0 ${layout.width} ${layout.height}`}
-      className="block h-auto w-full"
+      className="elevation block h-auto w-full"
+      data-open={Boolean(selectedContainerId)}
       role="img"
       aria-label={`Straight on view of ${zone.name}`}
     >
@@ -44,12 +60,17 @@ export function ElevationCanvas({
       />
 
       {layout.shelves.map((shelf) => (
-        <g key={shelf.id}>
+        <g key={shelf.id} style={{ '--i': shelf.order } as CSSProperties}>
           <text className="shelflabel" x={layout.frame.x + 8} y={shelf.labelY}>
             {shelf.name}
           </text>
+          {/*
+            pathLength normalizes the line to 1 unit whatever its real length,
+            so one stroke-dashoffset keyframe draws a board of any width.
+          */}
           <line
             className="board"
+            pathLength={1}
             x1={layout.frame.x} y1={shelf.boardY}
             x2={layout.frame.x + layout.frame.w} y2={shelf.boardY}
           />
@@ -57,17 +78,32 @@ export function ElevationCanvas({
           {shelf.containers.map((c) => {
             const selected = c.id === selectedContainerId
             const hit = highlightedIds?.has(c.id) ?? false
+            // Placeholders until the real names land, so the box can open on
+            // the tap rather than after the round trip.
+            const contents = selected
+              ? (openPending ? pendingItems(c.itemCount) : openItems ?? [])
+              : []
+            const open = layoutOpenBox(c, contents, Boolean(openPending))
+            const titleY = c.y + c.h / 2 - 3
+
             return (
               <g
                 key={c.id}
                 className="box"
                 data-selected={selected}
                 data-hit={hit}
-                style={{ '--tag-color': tagColor(c.colorTag) } as CSSProperties}
+                data-open={selected}
+                style={{
+                  '--tag-color': tagColor(c.colorTag),
+                  '--i': c.order,
+                  // How far the label travels to get out of the chips' way.
+                  '--title-shift': `${open.labelY - titleY}px`,
+                } as CSSProperties}
                 tabIndex={0}
                 role="button"
                 aria-label={`${c.label}, ${c.itemCount} ${c.itemCount === 1 ? 'item' : 'items'}, on ${shelf.name}`}
                 aria-pressed={selected}
+                aria-expanded={selected}
                 onClick={() => onSelect?.(c.id)}
                 onKeyDown={(e) => {
                   if (e.key === 'Enter' || e.key === ' ') {
@@ -76,27 +112,70 @@ export function ElevationCanvas({
                   }
                 }}
               >
-                <rect className="body" x={c.x} y={c.y} width={c.w} height={c.h} />
-                <rect
-                  className="plate"
-                  x={c.x + c.w / 2 - 52} y={c.y + c.h / 2 - 26}
-                  width={104} height={34} rx={2}
-                />
-                <text
-                  className="boxtitle"
-                  x={c.x + c.w / 2} y={c.y + c.h / 2 - 3}
-                  textAnchor="middle"
-                >
-                  {c.label}
-                </text>
-                <text
-                  className="boxmeta"
-                  x={c.x + c.w / 2} y={c.y + c.h / 2 + 14}
-                  textAnchor="middle"
-                >
-                  {c.itemCount} {c.itemCount === 1 ? 'item' : 'items'}
-                </text>
-                <circle className="knob" cx={c.x + c.w / 2} cy={c.y + c.h - 18} r={5} />
+                {/*
+                  The entrance animation owns the transform on .box, so the
+                  hover and open lift goes on this inner group instead. Two
+                  elements, two transforms, neither overwrites the other.
+                */}
+                <g className="shift">
+                  <rect className="body" x={c.x} y={c.y} width={c.w} height={c.h} />
+
+                  {/* The dark inside, uncovered by the lid moving away. */}
+                  <rect
+                    className="interior"
+                    x={open.cavity.x} y={open.cavity.y}
+                    width={open.cavity.w} height={open.cavity.h}
+                  />
+
+                  {selected && [...open.chips, ...(open.overflowChip ? [open.overflowChip] : [])]
+                    .map((chip) => (
+                      <g
+                        key={chip.id}
+                        className={chip.id === 'overflow' ? 'chip overflow' : 'chip'}
+                        data-pending={chip.pending}
+                        style={{ '--i': chip.order } as CSSProperties}
+                      >
+                        <rect x={chip.x} y={chip.y} width={chip.w} height={chip.h} />
+                        {chip.label && (
+                          <text
+                            x={chip.x + chip.w / 2}
+                            y={chip.y + chip.h / 2 + 3.5}
+                            textAnchor="middle"
+                          >
+                            {chip.label}
+                          </text>
+                        )}
+                      </g>
+                    ))}
+
+                  {/* Drawn after the contents: the lid is in front of them. */}
+                  <rect
+                    className="lid"
+                    x={open.lid.x} y={open.lid.y}
+                    width={open.lid.w} height={open.lid.h}
+                  />
+
+                  <rect
+                    className="plate"
+                    x={c.x + c.w / 2 - 52} y={c.y + c.h / 2 - 26}
+                    width={104} height={34} rx={2}
+                  />
+                  <text
+                    className="boxtitle"
+                    x={c.x + c.w / 2} y={titleY}
+                    textAnchor="middle"
+                  >
+                    {c.label}
+                  </text>
+                  <text
+                    className="boxmeta"
+                    x={c.x + c.w / 2} y={c.y + c.h / 2 + 14}
+                    textAnchor="middle"
+                  >
+                    {c.itemCount} {c.itemCount === 1 ? 'item' : 'items'}
+                  </text>
+                  <circle className="knob" cx={c.x + c.w / 2} cy={c.y + c.h - 18} r={5} />
+                </g>
               </g>
             )
           })}

@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import { useRouter } from 'next/navigation'
 import type { SearchHit } from '@/lib/types'
 
@@ -107,7 +107,7 @@ export function SearchBox() {
         <div
           id="search-results"
           role="listbox"
-          className="surface absolute left-0 right-0 top-[calc(100%+6px)] z-40 max-h-72 overflow-auto"
+          className="surface search-pop absolute left-0 right-0 top-[calc(100%+6px)] z-40 max-h-72 overflow-auto"
           style={{ boxShadow: 'var(--shadow)' }}
         >
           {visible.length === 0 && (
@@ -119,8 +119,11 @@ export function SearchBox() {
               id={`hit-${hit.item_id}`}
               role="option"
               aria-selected={i === active}
-              className="rule block w-full border-0 p-2.5 text-left text-sm last:border-b-0"
-              style={{ background: i === active ? 'var(--hover)' : 'transparent' }}
+              className="search-hit rule block w-full border-0 p-2.5 text-left text-sm last:border-b-0"
+              style={{
+                '--i': i,
+                background: i === active ? 'var(--hover)' : 'transparent',
+              } as CSSProperties}
               onMouseEnter={() => setActive(i)}
               onClick={() => go(hit)}
             >

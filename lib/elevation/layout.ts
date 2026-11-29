@@ -31,6 +31,12 @@ export type LaidOutContainer = {
   y: number
   w: number
   h: number
+  /**
+   * Position in the drawing order, counted across the whole zone rather than
+   * per shelf. The entrance animation multiplies it by a per step delay so the
+   * boxes arrive top shelf first, left to right, like a closet being filled.
+   */
+  order: number
 }
 
 export type LaidOutShelf = {
@@ -38,6 +44,8 @@ export type LaidOutShelf = {
   name: string
   labelY: number
   boardY: number
+  /** Row position after sorting, 0 at the top. Also an animation delay index. */
+  order: number
   containers: LaidOutContainer[]
 }
 
@@ -64,7 +72,9 @@ export function layoutElevation(zone: ZoneWithLayout): ElevationLayout {
   const height = TOP_PAD + bodyH + BOTTOM_PAD
 
   let cursorY = TOP_PAD
-  const laidOut: LaidOutShelf[] = shelves.map((shelf) => {
+  // Counts up across every shelf, so no two boxes in the zone share a delay.
+  let order = 0
+  const laidOut: LaidOutShelf[] = shelves.map((shelf, shelfIndex) => {
     const rowH = Math.max(1, shelf.height_units) * BASE_ROW_H
     const y0 = cursorY
     cursorY += rowH
@@ -73,7 +83,9 @@ export function layoutElevation(zone: ZoneWithLayout): ElevationLayout {
     const boxY = y0 + SHELF_LABEL_H
     const boxH = rowH - SHELF_LABEL_H - BOARD_GAP
 
-    const containers = shelf.containers.map((c) => {
+    // Left to right within the shelf, whatever order the rows arrived in.
+    const inRow = [...shelf.containers].sort((a, b) => a.col_start - b.col_start)
+    const containers = inRow.map((c) => {
       // Gaps are allowed and meaningful: position comes straight from col_start,
       // never from packing the row.
       const x = LEFT_GUTTER + FRAME_PAD + (c.col_start / cols) * contentW + CELL_INSET
@@ -88,6 +100,7 @@ export function layoutElevation(zone: ZoneWithLayout): ElevationLayout {
         y: boxY,
         w: Math.max(w, 8),
         h: boxH,
+        order: order++,
       }
     })
 
@@ -96,6 +109,7 @@ export function layoutElevation(zone: ZoneWithLayout): ElevationLayout {
       name: shelf.name,
       labelY: y0 + 13,
       boardY,
+      order: shelfIndex,
       containers,
     }
   })
