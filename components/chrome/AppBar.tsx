@@ -17,7 +17,17 @@ export function AppBar({ sync }: Props) {
   return (
     <header
       className="sticky top-0 z-30 flex flex-wrap items-center gap-3 px-4 py-3"
-      style={{ background: 'var(--bar-bg)', borderBottom: 'var(--rule)' }}
+      /*
+        The bar is the fixed point the content moves against during a route
+        change, so it must not be swept along with it. A name gives it a
+        snapshot of its own instead of leaving it inside the page wide one,
+        and globals.css then tells that snapshot not to animate.
+      */
+      style={{
+        background: 'var(--bar-bg)',
+        borderBottom: 'var(--rule)',
+        viewTransitionName: 'app-bar',
+      }}
     >
       <Link href="/plan" className="brand shrink-0 no-underline">Where is it</Link>
 

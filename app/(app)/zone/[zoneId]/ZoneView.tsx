@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { ElevationCanvas } from '@/components/elevation/ElevationCanvas'
+import { ZoneZoom } from '@/components/elevation/ZoneZoom'
 import { ContainerPanel, type PanelItem } from '@/components/items/ContainerPanel'
 import { supabaseBrowser } from '@/lib/db/browser'
 import { DB_SCHEMA } from '@/lib/db/constants'
@@ -97,16 +98,18 @@ export function ZoneView({ zone, containers, initialSelectedId, initialItems }: 
   return (
     <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
       <div className="min-w-0">
-        {/* The far end of the move in from the floor plan. */}
-        <div className="zone-arrive">
-          <ElevationCanvas
-            zone={zone}
-            selectedContainerId={selectedId}
-            openItems={items}
-            openPending={loading}
-            onSelect={select}
-          />
-        </div>
+        {/* The far end of the zoom out of the floor plan. */}
+        <ZoneZoom zoneId={zone.id}>
+          <div className="zone-arrive">
+            <ElevationCanvas
+              zone={zone}
+              selectedContainerId={selectedId}
+              openItems={items}
+              openPending={loading}
+              onSelect={select}
+            />
+          </div>
+        </ZoneZoom>
       </div>
 
       {/* Section 9.2: bottom sheet on mobile, right rail on desktop. */}

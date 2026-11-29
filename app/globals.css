@@ -583,26 +583,54 @@ html, body { transition: background-color var(--t-mid) var(--ease), color var(--
   transition: background-color var(--t-fast) ease;
 }
 
-/* ---------- arriving at a closet ---------- */
+/* ---------- zooming into a closet ---------- */
 
 /*
-  The straight-on view moves in slightly as it appears, so going from the plan
-  to a closet reads as getting closer to it rather than as a page swap. The
-  frame, the boards and the boxes then fill in on top of this, which is why
-  this one is short: it is the move, not the drawing.
+  Tapping a closet grows that closet's rectangle on the floor plan into the
+  whole straight-on view, and the browser does the growing.
 
-  This used to be a real shared element morph, with React's <ViewTransition>
-  growing the tapped zone's rectangle into this one. It is gone because the
-  browser left the floor plan image corrupted — a flat colour block in place of
-  the drawing — on every later paint, in both Chrome and the preview browser.
-  Worth revisiting when the API settles; not worth a broken home screen.
+  React pairs the invisible overlay PlanCanvas leaves on the tapped zone with
+  the <ZoneZoom> around the elevation, because both carry the name zone-<id>,
+  and hands the browser those two rectangles. The overlay paints nothing, so
+  what the eye follows is the elevation itself scaling up out of the spot on
+  the plan where that closet is. Both ends are tagged share="zone-zoom", which
+  is where the class in these selectors comes from.
+*/
+::view-transition-group(.zone-zoom) {
+  animation-duration: var(--t-slow);
+  animation-timing-function: var(--ease);
+}
+/* Blur covers the pixel stretching while two unlike rectangles cross. */
+::view-transition-image-pair(.zone-zoom) { animation-name: zoom-blur; }
+@keyframes zoom-blur {
+  40% { filter: blur(4px); }
+}
+::view-transition-old(.zone-zoom) { animation: var(--t-mid) var(--ease-in) both fade-out; }
+::view-transition-new(.zone-zoom) { animation: var(--t-slow) var(--ease) both fade-in; }
+@keyframes fade-out {
+  to { opacity: 0; }
+}
+
+/*
+  The app bar is the fixed point the content moves against. A bar that slid
+  with the page would take away the one thing telling the eye that the content
+  moved rather than the whole window.
+*/
+::view-transition-group(app-bar) { animation: none; z-index: 100; }
+::view-transition-old(app-bar) { display: none; }
+::view-transition-new(app-bar) { animation: none; }
+
+/*
+  The elevation also moves in a little on its own, which covers the cases the
+  zoom does not: arriving from a search result, a cold load, or a browser
+  without view transitions. The frame, the boards and the boxes then draw
+  themselves on top of this.
 */
 .zone-arrive { animation: move-in var(--t-slow) var(--ease) backwards; }
 @keyframes move-in {
   from { opacity: 0; transform: scale(.965); }
   to   { opacity: 1; transform: none; }
 }
-
 }
 
 /*
@@ -613,5 +641,15 @@ html, body { transition: background-color var(--t-mid) var(--ease), color var(--
   *, *::before, *::after {
     animation-duration: .01ms !important; animation-iteration-count: 1 !important;
     transition-duration: .01ms !important; scroll-behavior: auto !important;
+  }
+  /*
+    View transition pseudo elements are not descendants of anything, so the
+    rule above does not reach them. Zeroed out, the browser swaps instantly,
+    which is what it does without view transitions at all.
+  */
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation-duration: .01ms !important; animation-delay: 0ms !important;
   }
 }
