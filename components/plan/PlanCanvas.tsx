@@ -136,7 +136,7 @@ export function PlanCanvas({
                 }
               }}
             >
-              <polygon points={pts(z.polygon)} />
+              <polygon className="body" points={pts(z.polygon)} />
               {z.outside && (
                 <line
                   className="leader"

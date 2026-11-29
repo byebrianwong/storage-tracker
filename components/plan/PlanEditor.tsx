@@ -621,7 +621,7 @@ export function PlanEditor({ floorId, planUrl, planWidth, planHeight, zones }: P
                   }
                 }}
               >
-                <polygon points={points(z.polygon)} />
+                <polygon className="body" points={points(z.polygon)} />
                 <polygon className="hitarea" points={points(z.hit)} />
               </g>
             )
