@@ -1,6 +1,7 @@
 'use client'
 
 import { useMemo, type CSSProperties } from 'react'
+import { ZoneZoom } from '@/components/elevation/ZoneZoom'
 import { centroid, expandForTouch, boundingBox } from '@/lib/geometry'
 import { tagColor } from '@/lib/theme/tags'
 import type { Polygon } from '@/lib/types'
@@ -23,8 +24,9 @@ type Props = {
   selectedZoneId?: string | null
   highlightedIds?: ReadonlySet<string>
   /**
-   * The zone that was just tapped, while its elevation is still being fetched.
-   * It lights up and swells on the spot so the tap never feels dropped.
+   * The zone that was just tapped, while its elevation is on its way. It
+   * lights up and swells on the spot so the tap never feels dropped, and it
+   * is also the rectangle the elevation grows out of — see ZoneZoom.
    */
   openingZoneId?: string | null
   onSelect: (zoneId: string) => void
@@ -71,6 +73,7 @@ export function PlanCanvas({
     return {
       ...z,
       centroid: c,
+      bbox: bb,
       labelPos,
       outside,
       toLeft,
@@ -91,6 +94,8 @@ export function PlanCanvas({
       hit: expandForTouch(z.polygon, TOUCH_MIN_PX, planWidth || 1000, planHeight || 750),
     }
   }), [zones, planWidth, planHeight])
+
+  const openingZone = decorated.find((z) => z.id === openingZoneId) ?? null
 
   if (!planUrl) {
     return (
@@ -196,6 +201,35 @@ export function PlanCanvas({
           </span>
         ))}
       </div>
+
+      {/*
+        Where the closet being opened lives, as far as the zoom is concerned.
+
+        A polygon cannot carry a view transition name: the browser only gives
+        them to elements that generate a box, and SVG children do not. So the
+        zone gets an empty div on its bounding box instead. It paints nothing.
+        All the browser takes from it is the rectangle to grow out of, which
+        is why an invisible element is enough.
+
+        Only the zone being opened, and only while it is opening. A name may
+        belong to one live element at a time, and the elevation claims this
+        one the moment it mounts.
+      */}
+      {openingZone && (
+        <div className="pointer-events-none absolute inset-0" aria-hidden="true">
+          <ZoneZoom zoneId={openingZone.id}>
+            <div
+              className="absolute"
+              style={{
+                left: `${openingZone.bbox.x * 100}%`,
+                top: `${openingZone.bbox.y * 100}%`,
+                width: `${openingZone.bbox.w * 100}%`,
+                height: `${openingZone.bbox.h * 100}%`,
+              }}
+            />
+          </ZoneZoom>
+        </div>
+      )}
     </div>
   )
 }

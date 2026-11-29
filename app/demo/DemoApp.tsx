@@ -1,9 +1,11 @@
 'use client'
 
-import { useMemo, useState, type CSSProperties } from 'react'
+import { startTransition, useMemo, useState, type CSSProperties } from 'react'
+import { flushSync } from 'react-dom'
 import Link from 'next/link'
 import { PlanCanvas } from '@/components/plan/PlanCanvas'
 import { ElevationCanvas } from '@/components/elevation/ElevationCanvas'
+import { ZoneZoom } from '@/components/elevation/ZoneZoom'
 import { SKINS, type SkinId } from '@/lib/theme/tags'
 import {
   DEMO_ZONES, DEMO_ITEMS, DEMO_PLAN_ZONES, DEMO_INDEX, DEMO_TOTAL_ITEMS,
@@ -16,10 +18,16 @@ import {
  * Deliberately the real PlanCanvas and ElevationCanvas rather than screenshots,
  * so what a visitor pokes at is genuinely the app. Edits live in React state and
  * disappear on reload, which the banner says plainly.
+ *
+ * Opening a zone is a two step update here, see openZone below. In the real app
+ * the same thing is a route navigation, which already is a React Transition;
+ * the demo has to ask for one, or the closet does not zoom open.
  */
 export function DemoApp() {
   const [skin, setSkin] = useState<SkinId>('a')
   const [zoneId, setZoneId] = useState<string | null>(null)
+  /** The zone whose rectangle the elevation is about to grow out of. */
+  const [opening, setOpening] = useState<string | null>(null)
   const [containerId, setContainerId] = useState<string | null>(null)
   const [items, setItems] = useState<Record<string, DemoItem[]>>(DEMO_ITEMS)
   const [query, setQuery] = useState('')
@@ -67,10 +75,34 @@ export function DemoApp() {
 
   const total = Object.values(items).reduce((n, list) => n + list.length, 0)
 
+  /*
+    Two updates, and they have to happen in this order.
+
+    First, synchronously, put the overlay for this zone on the plan. That is
+    the small rectangle the browser will grow from, and it has to be on the
+    page before the transition takes its "before" picture — flushSync is what
+    guarantees that rather than React batching both updates into one commit.
+
+    Then, in a Transition, swap in the zone and take the overlay away again.
+    React pairs the overlay it finds leaving with the elevation it finds
+    arriving, because they carry the same name, and hands the browser the two
+    rectangles to animate between. Clearing `opening` here is not tidying up:
+    a view transition name belongs to one live element at a time, so leaving
+    the overlay mounted would collide with the elevation and cancel the
+    animation.
+  */
+  function openZone(id: string, container: string | null) {
+    flushSync(() => setOpening(id))
+    startTransition(() => {
+      setZoneId(id)
+      setContainerId(container)
+      setOpening(null)
+    })
+  }
+
   function openHit(h: (typeof DEMO_INDEX)[number]) {
-    setZoneId(h.zoneId)
-    setContainerId(h.containerId)
     setQuery('')
+    openZone(h.zoneId, h.containerId)
   }
 
   return (
@@ -139,7 +171,8 @@ export function DemoApp() {
               zones={planZones}
               selectedZoneId={zoneId}
               highlightedIds={highlighted}
-              onSelect={(id) => { setZoneId(id); setContainerId(null) }}
+              openingZoneId={opening}
+              onSelect={(id) => openZone(id, null)}
             />
             <p className="mono muted mt-2 text-[10px]">
               {planZones.length} storage areas, {total} items
@@ -152,15 +185,17 @@ export function DemoApp() {
               <>
                 <p className="eyebrow mb-1">{zoneWithCounts.room_label} / straight on view</p>
                 <h2 className="zonename mb-2">{zoneWithCounts.name}</h2>
-                <div className="zone-arrive" key={zoneWithCounts.id}>
-                  <ElevationCanvas
-                    zone={zoneWithCounts}
-                    selectedContainerId={containerId}
-                    highlightedIds={highlighted}
-                    openItems={containerId ? items[containerId] ?? [] : []}
-                    onSelect={setContainerId}
-                  />
-                </div>
+                <ZoneZoom zoneId={zoneWithCounts.id}>
+                  <div className="zone-arrive" key={zoneWithCounts.id}>
+                    <ElevationCanvas
+                      zone={zoneWithCounts}
+                      selectedContainerId={containerId}
+                      highlightedIds={highlighted}
+                      openItems={containerId ? items[containerId] ?? [] : []}
+                      onSelect={setContainerId}
+                    />
+                  </div>
+                </ZoneZoom>
 
                 {selected && (
                   <aside className="surface panel-in mt-3 p-4" key={selected.container.id}>
