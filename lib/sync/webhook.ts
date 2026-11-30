@@ -31,6 +31,33 @@ export type NotionWebhookEvent = {
   data?: { parent?: { id?: string; type?: string } }
 }
 
+/**
+ * What to do with a request that might be Notion's one-time verification
+ * request. That request's body holds a `verification_token` and no event `type`.
+ *
+ * - `store`: it is the verification request and no token is saved yet. Save it.
+ * - `already_have_token`: it is the verification request, but a token is
+ *   already saved. Ignore it, so nobody can replace the key that later
+ *   deliveries are checked against.
+ * - `not_handshake`: an ordinary event. Check its signature as usual.
+ *
+ * Whether a signature header is present doesn't matter. Notion has been seen
+ * to send one on the verification request, and with no token saved yet there
+ * is nothing to check it against anyway.
+ */
+export type HandshakeDecision = 'store' | 'already_have_token' | 'not_handshake'
+
+export function handshakeDecision(
+  body: { type?: unknown; verification_token?: unknown },
+  hasSavedToken: boolean,
+): HandshakeDecision {
+  const token = body.verification_token
+  if (typeof token !== 'string' || token === '' || body.type !== undefined) {
+    return 'not_handshake'
+  }
+  return hasSavedToken ? 'already_have_token' : 'store'
+}
+
 /** Event types we act on. Section 7.5 step 4. */
 const PAGE_EVENTS = new Set([
   'page.created',
