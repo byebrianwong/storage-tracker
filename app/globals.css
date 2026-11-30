@@ -403,8 +403,21 @@ html, body { transition: background-color var(--t-mid) var(--ease), color var(--
     stroke var(--t-fast) ease,
     transform var(--t-mid) var(--ease);
 }
-.zone:hover polygon.body { transform: scale(1.04); }
-.zone:active polygon.body { transform: scale(.99); }
+/*
+  Scoped to .plan, which is PlanCanvas's wrapper, so the lift stays on the
+  floor plan and off the zone editor.
+
+  PlanEditor draws the same .zone groups, and there a zone is something you
+  are dragging into position, not something you are choosing. A shape that
+  grows under the cursor and stays grown through the drag no longer matches
+  the geometry being stored, which is exactly the wrong feedback while
+  placing a polygon by hand. PlanEditor's wrapper has no .plan class.
+
+  Only the transform is scoped. The colour transition above, the arrival fade
+  and the focus indicator are all fine in both places.
+*/
+.plan .zone:hover polygon.body { transform: scale(1.04); }
+.plan .zone:active polygon.body { transform: scale(.99); }
 .zonelabel { transition: opacity var(--t-fast) ease, transform var(--t-mid) var(--ease); }
 .zone:hover ~ * .zonelabel { opacity: 1; }
 
