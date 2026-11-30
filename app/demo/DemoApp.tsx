@@ -92,6 +92,16 @@ export function DemoApp() {
     animation.
   */
   function openZone(id: string, container: string | null) {
+    /*
+      Already looking at this closet. There is nothing to zoom from, and
+      mounting the overlay would put a second element on the name the
+      elevation already holds, which makes React error the transition. A
+      search hit inside the open zone still has to select its container.
+    */
+    if (id === zoneId) {
+      setContainerId(container)
+      return
+    }
     flushSync(() => setOpening(id))
     startTransition(() => {
       setZoneId(id)
@@ -185,8 +195,17 @@ export function DemoApp() {
               <>
                 <p className="eyebrow mb-1">{zoneWithCounts.room_label} / straight on view</p>
                 <h2 className="zonename mb-2">{zoneWithCounts.name}</h2>
-                <ZoneZoom zoneId={zoneWithCounts.id}>
-                  <div className="zone-arrive" key={zoneWithCounts.id}>
+                {/*
+                  Keyed by zone, so switching closets unmounts this one and
+                  mounts a new one. Without the key React keeps the same
+                  element and only changes its name prop, and a name that
+                  changes in place is not an arriving element, so there is
+                  nothing for the overlay to pair with and no zoom at all.
+                  The real app gets this for free: a route change remounts
+                  the whole page.
+                */}
+                <ZoneZoom key={zoneWithCounts.id} zoneId={zoneWithCounts.id}>
+                  <div className="zone-arrive">
                     <ElevationCanvas
                       zone={zoneWithCounts}
                       selectedContainerId={containerId}
