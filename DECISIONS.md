@@ -395,3 +395,59 @@ The icons are drawn for this app instead of taken from a library. The common
 libraries do not cover storage items well: sleeping bags, ornaments, packing
 cubes, and so on. To check them by eye, run
 `pnpm tsx scripts/icon-sheet.ts sheet.html` and open the file.
+
+### Drawn floor plans: walls are jsonb on the floor, in the same 0..1 units
+
+A plan no longer needs an uploaded image. A floor now stores its real size in
+feet (`width_ft`, `depth_ft`) and a drawing: `walls` (each a wall, door or
+window line) and `labels` (room names), as two jsonb columns on `floors`.
+
+Why jsonb on the row rather than a `walls` table: the editor saves the whole
+drawing at once, a moment after each change. That keeps undo simple (undo saves
+the previous list) and a floor has a few hundred lines at most. Nothing else
+queries individual walls.
+
+Why the same normalized 0..1 coordinates as zones: one coordinate system for
+everything on the plan, so the viewer, the editor and the touch handling did
+not need a second one. Feet exist only in `lib/plan/drawing.ts`, for snapping,
+the grid and measurements.
+
+The catch is resizing. A point stored as "half way across" moves in feet when
+the plan gets wider. So `resize_floor()` rescales every stored point on a drawn
+plan to keep it at the same distance in feet from the top left corner, and
+refuses a shrink that would push something off the plan. It runs in the
+database so the floor and its zones change in one transaction. When there is an
+image, the image sets the plan's shape and resizing only changes the grid scale.
+
+Uploading an image onto a plan that is already drawn makes the image's shape
+the plan's shape, so a drawing made at a different shape will stretch to fit.
+Upload first and trace, or keep drawing without one.
+
+### Closets with several walls: `zone_sides`
+
+A walk-in closet has storage on its left, back and right walls. Each wall is a
+row in `zone_sides` with a name, an order (`position`, left to right as you face
+in) and its own column count, because a back wall is often wider than the side
+walls. Every shelf belongs to one side, through a composite foreign key on
+`(side_id, zone_id)` so a shelf cannot point at another zone's wall. At most four
+walls per closet (left, back, right, and the wall with the door).
+
+Existing data did not change shape: the migration gives every zone one side
+called "Back" holding all its shelves, and copies the zone's `grid_cols` to it.
+`zones.grid_cols` is still there but the side's value is the one used. New
+zones get a "Back" side from a trigger, and a shelf inserted without a side
+goes on the first one, so older insert paths (`ensure_unsorted_container`,
+sync) keep working untouched.
+
+The closet view shows one wall at a time, with tabs and a small top-down sketch
+of which wall you are looking at. It does not lay all walls side by side,
+because three elevations across a phone screen are too small to tap.
+
+In search results and in Notion, a shelf in a closet with more than one wall is
+named with its wall first, "Left / Top shelf", because "Top shelf" alone no
+longer says where something is. `shelf_display_name()` does this in the
+database and `shelfDisplayName()` in the app. Existing Notion rows only pick up
+the new name the next time that container is pushed.
+
+Deleting a shelf or a wall is now refused while items are stored on it. Before,
+deleting a shelf removed its containers and left their items with no location.

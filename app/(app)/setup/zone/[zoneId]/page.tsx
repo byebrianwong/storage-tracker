@@ -1,7 +1,7 @@
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { zoneWithLayout } from '@/lib/queries'
-import { ContainerEditor } from './ContainerEditor'
+import { ClosetEditor } from './ClosetEditor'
 
 export default async function ZoneSetupPage({
   params,
@@ -19,15 +19,20 @@ export default async function ZoneSetupPage({
           {zone.name}
         </Link>
         <span aria-hidden="true"> / </span>
-        <span style={{ color: 'var(--ink)' }}>Edit shelves</span>
+        <span style={{ color: 'var(--ink)' }}>Edit closet</span>
       </nav>
 
-      <div className="mb-3">
-        <p className="eyebrow">Shelf and container editor</p>
-        <h1 className="zonename">{zone.name}</h1>
+      <div className="mb-3 flex items-end justify-between gap-3">
+        <div>
+          <p className="eyebrow">Closet editor</p>
+          <h1 className="zonename">{zone.name}</h1>
+        </div>
+        <Link className="mono muted text-[11px] no-underline" href={`/zone/${zone.id}`}>
+          Done, view the closet
+        </Link>
       </div>
 
-      <ContainerEditor zone={zone} />
+      <ClosetEditor zone={zone} />
     </>
   )
 }

@@ -1,20 +1,59 @@
 import 'server-only'
 import { supabaseServer } from '@/lib/db/server'
-import { PolygonSchema, type ZoneWithLayout } from '@/lib/types'
+import { PolygonSchema, type PlanDrawing, type ZoneWithLayout } from '@/lib/types'
 import type { PlanZone } from '@/components/plan/PlanCanvas'
 import { PLANS_BUCKET } from '@/lib/db/constants'
+import { parseDrawing, planFrame, type PlanFrame } from '@/lib/plan/drawing'
 
 /** The floor the plan view renders. v1 assumes one, see DECISIONS.md. */
 export async function currentFloor(householdId: string) {
   const supabase = await supabaseServer()
   const { data } = await supabase
     .from('floors')
-    .select('id, name, plan_path, plan_width, plan_height, homes!inner(household_id)')
+    .select(`
+      id, name, plan_path, plan_width, plan_height, width_ft, depth_ft, walls, labels,
+      homes!inner(household_id)
+    `)
     .eq('homes.household_id', householdId)
     .order('sort_order')
     .limit(1)
     .maybeSingle()
   return data
+}
+
+/** A floor row as the plan screens need it: its frame and its drawing. */
+export type FloorPlan = {
+  id: string
+  name: string
+  hasImage: boolean
+  planWidth: number
+  planHeight: number
+  frame: PlanFrame
+  drawing: PlanDrawing
+}
+
+type FloorRow = NonNullable<Awaited<ReturnType<typeof currentFloor>>>
+
+export function floorPlan(floor: FloorRow): FloorPlan {
+  const hasImage = Boolean(floor.plan_path)
+  const planWidth = (floor.plan_width as number | null) ?? 0
+  const planHeight = (floor.plan_height as number | null) ?? 0
+  return {
+    id: floor.id as string,
+    name: (floor.name as string | null) ?? 'Main floor',
+    hasImage,
+    planWidth,
+    planHeight,
+    frame: planFrame({
+      hasImage,
+      planWidth,
+      planHeight,
+      // numeric columns arrive from PostgREST as numbers or strings
+      widthFt: floor.width_ft == null ? null : Number(floor.width_ft),
+      depthFt: floor.depth_ft == null ? null : Number(floor.depth_ft),
+    }),
+    drawing: parseDrawing(floor.walls, floor.labels),
+  }
 }
 
 /** Signed URL for the private floorplans bucket. Section 5.1: one hour, server side. */
@@ -60,7 +99,8 @@ export async function zoneWithLayout(zoneId: string): Promise<ZoneWithLayout | n
     .from('zones')
     .select(`
       id, floor_id, name, code, room_label, polygon, label_anchor, grid_cols, notes, sort_order,
-      shelves ( id, zone_id, name, row_index, height_units,
+      zone_sides ( id, zone_id, name, position, grid_cols ),
+      shelves ( id, zone_id, side_id, name, row_index, height_units,
         containers ( id, shelf_id, label, kind, col_start, col_span, color_tag,
                      notes, capacity_hint, sort_order, items ( id ) ) )
     `)
@@ -83,11 +123,19 @@ export async function zoneWithLayout(zoneId: string): Promise<ZoneWithLayout | n
     grid_cols: data.grid_cols as number,
     notes: data.notes as string | null,
     sort_order: data.sort_order as number,
+    sides: (data.zone_sides ?? []).map((side) => ({
+      id: side.id as string,
+      zone_id: side.zone_id as string,
+      name: side.name as string,
+      position: side.position as number,
+      grid_cols: side.grid_cols as number,
+    })),
     shelves: (data.shelves ?? [])
       .sort((a, b) => (a.row_index as number) - (b.row_index as number))
       .map((s) => ({
         id: s.id as string,
         zone_id: s.zone_id as string,
+        side_id: s.side_id as string,
         name: s.name as string,
         row_index: s.row_index as number,
         height_units: s.height_units as number,

@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation'
 
 type Props = {
   floorId: string
-  /** Drives the copy: the first upload is the empty state, later ones replace. */
+  /** Drives the copy: "Upload an image" or "Replace image". */
   hasPlan: boolean
 }
 
@@ -15,7 +15,8 @@ const ACCEPT = '.png,.jpg,.jpeg,.pdf,image/png,image/jpeg,application/pdf'
 const MAX_BYTES = 25 * 1024 * 1024
 
 /**
- * Section 5.1 and 9.1's empty state.
+ * Section 5.1: upload a plan image. Optional since plans can be drawn; the
+ * image goes under the drawing as something to trace.
  *
  * A plain fetch to the route handler rather than a Server Action, because the
  * PDF rasterizer has to stay on the Node runtime behind an explicit endpoint.
@@ -59,18 +60,9 @@ export function PlanUpload({ floorId, hasPlan }: Props) {
   }
 
   return (
-    <div className={hasPlan ? 'flex flex-wrap items-center gap-3' : 'surface p-8 text-center'}>
-      {!hasPlan && (
-        <>
-          <h2 className="zonename mb-1">Upload your floor plan</h2>
-          <p className="muted mb-4 text-sm">
-            A PNG, JPG or PDF. Page 1 of a PDF is rendered for you.
-          </p>
-        </>
-      )}
-
-      <label className="btn primary cursor-pointer">
-        {busy ? 'Working' : hasPlan ? 'Replace plan' : 'Choose a file'}
+    <>
+      <label className="btn cursor-pointer" title="PNG, JPG or PDF, up to 25 MB">
+        {busy ? 'Uploading' : hasPlan ? 'Replace image' : 'Upload an image'}
         <input
           ref={input}
           type="file"
@@ -84,19 +76,15 @@ export function PlanUpload({ floorId, hasPlan }: Props) {
         />
       </label>
 
-      {hasPlan && (
-        <p className="mono muted text-[10px]">PNG, JPG or PDF, up to 25 MB.</p>
-      )}
-
       {busy && (
-        <p className="mono muted mt-2 text-[10px]" role="status">
-          Uploading and measuring the plan. A large PDF takes a few seconds.
+        <p className="mono muted text-[10px]" role="status">
+          Uploading and measuring the image. A large PDF takes a few seconds.
         </p>
       )}
 
       {error && (
-        <p role="alert" className="mt-2 text-sm" style={{ color: 'var(--err)' }}>{error}</p>
+        <p role="alert" className="text-sm" style={{ color: 'var(--err)' }}>{error}</p>
       )}
-    </div>
+    </>
   )
 }

@@ -1,5 +1,6 @@
-import type { ZoneWithLayout } from '@/lib/types'
+import type { PlanDrawing, Point, Wall, ZoneWithLayout } from '@/lib/types'
 import type { PlanZone } from '@/components/plan/PlanCanvas'
+import { planFrame } from '@/lib/plan/drawing'
 
 /**
  * The condo from the design mock, as data.
@@ -11,6 +12,8 @@ import type { PlanZone } from '@/components/plan/PlanCanvas'
 
 export type DemoItem = { id: string; name: string; quantity: number }
 
+type ShelfSpec = { name: string; boxes: { label: string; tag: string; span: number; items: string[] }[] }
+
 type Spec = {
   id: string
   name: string
@@ -18,7 +21,10 @@ type Spec = {
   room: string
   /** Normalized 0..1 rectangle on the plan: [x, y, w, h]. */
   rect: [number, number, number, number]
-  shelves: { name: string; boxes: { label: string; tag: string; span: number; items: string[] }[] }[]
+  /** A one wall closet lists its shelves... */
+  shelves?: ShelfSpec[]
+  /** ...a closet with several walls lists them, left to right as you face in. */
+  sides?: { name: string; shelves: ShelfSpec[] }[]
 }
 
 const SPECS: Spec[] = [
@@ -39,15 +45,36 @@ const SPECS: Spec[] = [
       ]},
     ]},
 
+  // A walk-in, to show a closet with storage on three walls.
   { id: 'primary-closet', name: 'Primary closet', code: 'B1', room: 'Bedroom',
-    rect: [0.047, 0.059, 0.15, 0.055], shelves: [
-      { name: 'Shelf 2', boxes: [
-        { label: 'Bin B1a', tag: 'Bedding', span: 6, items: ['Spare duvet', 'Flannel sheet set', 'Mattress protector'] },
-        { label: 'Bin B1b', tag: 'Luggage', span: 6, items: ['Packing cubes', 'Travel adapters'] },
+    rect: [0.047, 0.059, 0.15, 0.13], sides: [
+      { name: 'Left', shelves: [
+        { name: 'Top shelf', boxes: [
+          { label: 'Bin B1d', tag: 'Winter', span: 6, items: ['Ski socks', 'Thermal layers'] },
+          { label: 'Bin B1e', tag: 'Sports', span: 6, items: ['Swim gear', 'Tennis racket'] },
+        ]},
+        { name: 'Hanging rod', boxes: [
+          { label: 'Left rod', tag: 'Coats', span: 12, items: ['Suits', 'Dress shirts'] },
+        ]},
       ]},
-      { name: 'Shelf 1', boxes: [
-        { label: 'Bin B1c', tag: 'Docs', span: 4, items: ['Tax folders 2019 to 2024', 'Passports', 'Car title'] },
-        { label: 'Open', tag: 'Spare', span: 8, items: ['Folded sweaters', 'Gift bags'] },
+      { name: 'Back', shelves: [
+        { name: 'Shelf 2', boxes: [
+          { label: 'Bin B1a', tag: 'Bedding', span: 6, items: ['Spare duvet', 'Flannel sheet set', 'Mattress protector'] },
+          { label: 'Bin B1b', tag: 'Luggage', span: 6, items: ['Packing cubes', 'Travel adapters'] },
+        ]},
+        { name: 'Shelf 1', boxes: [
+          { label: 'Bin B1c', tag: 'Docs', span: 4, items: ['Tax folders 2019 to 2024', 'Passports', 'Car title'] },
+          { label: 'Open', tag: 'Spare', span: 8, items: ['Folded sweaters', 'Gift bags'] },
+        ]},
+      ]},
+      { name: 'Right', shelves: [
+        { name: 'Hanging rod', boxes: [
+          { label: 'Right rod', tag: 'Coats', span: 12, items: ['Dresses', 'Rain jackets'] },
+        ]},
+        { name: 'Floor', boxes: [
+          { label: 'Shoe rack', tag: 'Shoes', span: 8, items: ['Running shoes', 'Dress shoes', 'Sandals'] },
+          { label: 'Hamper', tag: 'Daily', span: 4, items: ['Laundry bags'] },
+        ]},
       ]},
     ]},
 
@@ -124,6 +151,16 @@ function rectToPolygon([x, y, w, h]: [number, number, number, number]): [number,
   return [[x, y], [x + w, y], [x + w, y + h], [x, y + h]]
 }
 
+/** Every spec as a list of walls, so one wall and several walls read the same. */
+function sidesOf(spec: Spec): { name: string; shelves: ShelfSpec[] }[] {
+  return spec.sides ?? [{ name: 'Back', shelves: spec.shelves ?? [] }]
+}
+
+/** Shelves across all of a spec's walls, in drawing order, with their wall. */
+function shelvesOf(spec: Spec): { shelf: ShelfSpec; sideIndex: number }[] {
+  return sidesOf(spec).flatMap((side, sideIndex) => side.shelves.map((shelf) => ({ shelf, sideIndex })))
+}
+
 export const DEMO_ZONES: ZoneWithLayout[] = SPECS.map((spec) => ({
   id: spec.id,
   floor_id: 'demo-floor',
@@ -135,11 +172,19 @@ export const DEMO_ZONES: ZoneWithLayout[] = SPECS.map((spec) => ({
   grid_cols: 12,
   notes: null,
   sort_order: 0,
-  shelves: spec.shelves.map((shelf, si) => {
+  sides: sidesOf(spec).map((side, i) => ({
+    id: `${spec.id}-side${i}`,
+    zone_id: spec.id,
+    name: side.name,
+    position: i,
+    grid_cols: 12,
+  })),
+  shelves: shelvesOf(spec).map(({ shelf, sideIndex }, si) => {
     let col = 0
     return {
       id: `${spec.id}-s${si}`,
       zone_id: spec.id,
+      side_id: `${spec.id}-side${sideIndex}`,
       name: shelf.name,
       row_index: si,
       height_units: 1,
@@ -167,7 +212,7 @@ export const DEMO_ZONES: ZoneWithLayout[] = SPECS.map((spec) => ({
 /** container id -> its items. */
 export const DEMO_ITEMS: Record<string, DemoItem[]> = Object.fromEntries(
   SPECS.flatMap((spec) =>
-    spec.shelves.flatMap((shelf, si) =>
+    shelvesOf(spec).map(({ shelf }) => shelf).flatMap((shelf, si) =>
       shelf.boxes.map((box, bi) => [
         `${spec.id}-s${si}-c${bi}`,
         box.items.map((name, i) => ({ id: `${spec.id}-${si}-${bi}-${i}`, name, quantity: 1 })),
@@ -197,7 +242,9 @@ export const DEMO_INDEX = DEMO_ZONES.flatMap((zone) =>
         item,
         zoneId: zone.id,
         zoneName: zone.name,
-        shelfName: shelf.name,
+        shelfName: zone.sides.length > 1
+          ? `${zone.sides.find((side) => side.id === shelf.side_id)?.name} / ${shelf.name}`
+          : shelf.name,
         containerId: container.id,
         containerLabel: container.label,
         tag: container.color_tag ?? '',
@@ -206,28 +253,46 @@ export const DEMO_INDEX = DEMO_ZONES.flatMap((zone) =>
   ),
 )
 
-/** A stand-in floor plan, inlined so the demo needs no uploaded asset. */
-const PLAN_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 472" width="600" height="472">
-  <rect width="600" height="472" fill="#FDFEFE"/>
-  <g stroke="#16232E" stroke-width="3" fill="none">
-    <path d="M20 20 H580 V400 H20 Z"/><path d="M20 200 H580"/><path d="M250 20 V200"/>
-    <path d="M360 20 V200"/><path d="M130 200 V400"/><path d="M380 200 V400"/>
-  </g>
-  <g stroke="#FDFEFE" stroke-width="5">
-    <path d="M60 200 H92"/><path d="M292 200 H322"/><path d="M420 200 H452"/><path d="M52 400 H92"/>
-  </g>
-  <g stroke="#9BAAB4" stroke-width="1" fill="none">
-    <path d="M60 200 A32 32 0 0 1 92 168"/><path d="M292 200 A30 30 0 0 1 322 170"/>
-    <path d="M420 200 A32 32 0 0 1 452 168"/><path d="M52 400 A40 40 0 0 0 92 360"/>
-  </g>
-  <rect x="380" y="400" width="200" height="50" fill="none" stroke="#9BAAB4"
-        stroke-width="1.4" stroke-dasharray="5 4"/>
-  <g font-family="monospace" font-size="8.5" letter-spacing="1.2" fill="#6C7B86">
-    <text x="34" y="192">BEDROOM</text><text x="258" y="192">BATH</text><text x="368" y="192">OFFICE</text>
-    <text x="34" y="392">ENTRY</text><text x="262" y="392">LIVING / DINING</text>
-    <text x="388" y="392">KITCHEN</text><text x="388" y="462">BALCONY</text>
-  </g>
-</svg>`
+/*
+  The condo's floor plan, drawn as walls rather than an uploaded image: the
+  same thing a household gets from the plan editor without uploading anything.
+  Written in the 600 by 472 units of the original mock and normalized below.
+*/
+const MOCK_W = 600
+const MOCK_H = 472
+const at = (x: number, y: number): Point => [x / MOCK_W, y / MOCK_H]
+const line = (x1: number, y1: number, x2: number, y2: number, kind: Wall['kind'] = 'wall'): Wall =>
+  ({ a: at(x1, y1), b: at(x2, y2), kind })
 
-export const DEMO_PLAN_URL = `data:image/svg+xml;utf8,${encodeURIComponent(PLAN_SVG)}`
-export const DEMO_PLAN_SIZE = { width: 600, height: 472 }
+export const DEMO_DRAWING: PlanDrawing = {
+  walls: [
+    // outside
+    line(20, 20, 580, 20), line(580, 20, 580, 400), line(580, 400, 20, 400), line(20, 400, 20, 20),
+    // inside
+    line(20, 200, 580, 200), line(250, 20, 250, 200), line(360, 20, 360, 200),
+    line(130, 200, 130, 400), line(380, 200, 380, 400),
+    // doors, drawn over the walls they cut
+    line(60, 200, 92, 200, 'door'), line(292, 200, 322, 200, 'door'),
+    line(420, 200, 452, 200, 'door'), line(52, 400, 92, 400, 'door'),
+    // balcony railing
+    line(380, 400, 380, 450, 'window'), line(380, 450, 580, 450, 'window'), line(580, 450, 580, 400, 'window'),
+  ],
+  labels: [
+    // Where the mock wrote them: along the bottom edge of each room, clear of
+    // the storage areas.
+    { ...xy(62, 188), text: 'Bedroom' }, { ...xy(275, 188), text: 'Bath' },
+    { ...xy(392, 188), text: 'Office' }, { ...xy(55, 388), text: 'Entry' },
+    { ...xy(320, 388), text: 'Living / dining' }, { ...xy(415, 388), text: 'Kitchen' },
+    { ...xy(540, 428), text: 'Balcony' },
+  ],
+}
+
+function xy(x: number, y: number) {
+  const [nx, ny] = at(x, y)
+  return { x: nx, y: ny }
+}
+
+/** 600 mock units across is 36 ft, so one unit is 0.06 ft. */
+export const DEMO_FRAME = planFrame({
+  hasImage: false, planWidth: null, planHeight: null, widthFt: 36, depthFt: 36 * (MOCK_H / MOCK_W),
+})

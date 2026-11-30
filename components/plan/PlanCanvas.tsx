@@ -4,7 +4,9 @@ import { useMemo, type CSSProperties } from 'react'
 import { ZoneZoom } from '@/components/elevation/ZoneZoom'
 import { centroid, expandForTouch, boundingBox } from '@/lib/geometry'
 import { tagColor } from '@/lib/theme/tags'
-import type { Polygon } from '@/lib/types'
+import type { PlanDrawing, Polygon } from '@/lib/types'
+import type { PlanFrame } from '@/lib/plan/drawing'
+import { PlanRoomLabels, PlanWalls } from './PlanDrawingLayer'
 
 export type PlanZone = {
   id: string
@@ -17,9 +19,12 @@ export type PlanZone = {
 }
 
 type Props = {
+  /** The uploaded plan image, if there is one. A drawn plan has none. */
   planUrl: string | null
-  planWidth: number
-  planHeight: number
+  /** Shape and real size of the plan. See planFrame in lib/plan/drawing. */
+  frame: PlanFrame
+  /** Walls, doors, windows and room names drawn on the plan. */
+  drawing: PlanDrawing
   zones: PlanZone[]
   selectedZoneId?: string | null
   highlightedIds?: ReadonlySet<string>
@@ -41,18 +46,25 @@ const TOUCH_MIN_PX = 44
  *
  * The SVG uses viewBox="0 0 1 1" with preserveAspectRatio="none", so polygon
  * points are drawn in raw normalized units and there is no pixel conversion to
- * get wrong. The wrapper carries the image's true aspect ratio, so nothing looks
- * stretched.
+ * get wrong. The wrapper carries the plan's true aspect ratio (the image's, or
+ * the drawn plan's width over depth), so nothing looks stretched.
+ *
+ * The uploaded image is optional. Walls and room names drawn in the plan
+ * editor go on top of it, or stand alone on a plain sheet when there is none.
  *
  * Labels are HTML positioned in percentages rather than SVG <text>, because a
  * non-uniform viewBox would squash glyphs. That also makes them real selectable
  * text for a screen reader.
  */
 export function PlanCanvas({
-  planUrl, planWidth, planHeight, zones,
+  planUrl, frame, drawing, zones,
   selectedZoneId, highlightedIds, openingZoneId, onSelect,
 }: Props) {
-  const ratio = planWidth > 0 && planHeight > 0 ? planWidth / planHeight : 4 / 3
+  const ratio = frame.ratio
+  // Pixel size used only to grow hairline zones for touch. Ten pixels a foot
+  // is about how big a plan renders, which is all expandForTouch needs.
+  const planWidth = Math.round(frame.widthFt * 10)
+  const planHeight = Math.round(frame.depthFt * 10)
 
   const decorated = useMemo(() => zones.map((z) => {
     const bb = boundingBox(z.polygon)
@@ -105,28 +117,31 @@ export function PlanCanvas({
     ? decorated.find((z) => z.id === openingZoneId) ?? null
     : null
 
-  if (!planUrl) {
+  const empty = !planUrl && drawing.walls.length === 0 && drawing.labels.length === 0 && zones.length === 0
+  if (empty) {
     return (
       <div className="surface flex flex-col items-center justify-center gap-3 p-10 text-center">
-        <p className="muted text-sm">No floor plan yet.</p>
-        <a className="btn primary" href="/setup/plan">Upload your floor plan</a>
+        <p className="muted text-sm">No floor plan yet. Draw one in a minute, or upload an image.</p>
+        <a className="btn primary" href="/setup/plan">Set up your floor plan</a>
       </div>
     )
   }
 
   return (
     <div
-      className="plan relative w-full"
+      className={`plan relative w-full ${planUrl ? '' : 'plan-sheet'}`}
       data-opening={Boolean(openingZoneId)}
       style={{ aspectRatio: String(ratio) }}
     >
-      {/* eslint-disable-next-line @next/next/no-img-element -- signed Storage URL, 1h expiry, not a static asset */}
-      <img
-        src={planUrl}
-        alt=""
-        className="absolute inset-0 h-full w-full object-fill"
-        draggable={false}
-      />
+      {planUrl && (
+        // eslint-disable-next-line @next/next/no-img-element -- signed Storage URL, 1h expiry, not a static asset
+        <img
+          src={planUrl}
+          alt=""
+          className="absolute inset-0 h-full w-full object-fill"
+          draggable={false}
+        />
+      )}
 
       <svg
         viewBox="0 0 1 1"
@@ -135,6 +150,7 @@ export function PlanCanvas({
         role="group"
         aria-label="Storage areas on the floor plan"
       >
+        <PlanWalls walls={drawing.walls} />
         {decorated.map((z, i) => {
           const selected = z.id === selectedZoneId
           const hit = highlightedIds?.has(z.id) ?? false
@@ -176,6 +192,8 @@ export function PlanCanvas({
           )
         })}
       </svg>
+
+      <PlanRoomLabels labels={drawing.labels} />
 
       {/* Labels live in HTML so they are not distorted by the non-uniform viewBox. */}
       <div className="pointer-events-none absolute inset-0">

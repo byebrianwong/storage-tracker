@@ -6,15 +6,17 @@ import Link from 'next/link'
 import { PlanCanvas } from '@/components/plan/PlanCanvas'
 import { ElevationCanvas } from '@/components/elevation/ElevationCanvas'
 import { ZoneZoom } from '@/components/elevation/ZoneZoom'
+import { SidePicker } from '@/components/elevation/SidePicker'
 import { ContainerPanel, type ContainerPanelHandle } from '@/components/items/ContainerPanel'
 import { DragGhost } from '@/components/items/DragGhost'
 import { ItemIcon } from '@/components/items/ItemIcon'
 import { ItemActionsProvider, type ItemActions } from '@/components/items/actions'
 import { useItemDrag } from '@/components/items/useItemDrag'
 import { SKINS, type SkinId } from '@/lib/theme/tags'
+import { orderedSides, shelfDisplayName, sideOfContainer, sideView } from '@/lib/closet/sides'
 import {
   DEMO_ZONES, DEMO_ITEMS, DEMO_PLAN_ZONES, DEMO_INDEX, DEMO_TOTAL_ITEMS,
-  DEMO_PLAN_URL, DEMO_PLAN_SIZE, type DemoItem,
+  DEMO_DRAWING, DEMO_FRAME, type DemoItem,
 } from '@/lib/demo/sample'
 
 /**
@@ -34,6 +36,8 @@ export function DemoApp() {
   /** The zone whose rectangle the elevation is about to grow out of. */
   const [opening, setOpening] = useState<string | null>(null)
   const [containerId, setContainerId] = useState<string | null>(null)
+  /** Which wall of a closet with several walls is showing. Null is the first. */
+  const [sideId, setSideId] = useState<string | null>(null)
   const [items, setItems] = useState<Record<string, DemoItem[]>>(DEMO_ITEMS)
   const [query, setQuery] = useState('')
 
@@ -123,8 +127,19 @@ export function DemoApp() {
     })),
   }), [zone, items])
 
+  const sides = zone ? orderedSides(zone) : []
+  const activeSide = sides.find((s) => s.id === sideId)?.id ?? sides[0]?.id ?? null
+
+  /** Sides with a search hit on them, so the wall picker can point at them. */
+  const hitSides = useMemo(() => {
+    if (!zone || !highlighted) return undefined
+    return new Set(zone.shelves
+      .filter((s) => s.containers.some((c) => highlighted.has(c.id)))
+      .map((s) => s.side_id))
+  }, [zone, highlighted])
+
   const selected = zone?.shelves
-    .flatMap((s) => s.containers.map((c) => ({ container: c, shelfName: s.name })))
+    .flatMap((s) => s.containers.map((c) => ({ container: c, shelfName: shelfDisplayName(zone, s) })))
     .find((e) => e.container.id === containerId) ?? null
 
   const total = Object.values(items).reduce((n, list) => n + list.length, 0)
@@ -154,12 +169,17 @@ export function DemoApp() {
     */
     if (id === zoneId) {
       setContainerId(container)
+      // The hit may be on another wall of this closet; show that wall.
+      if (zone && container) setSideId(sideOfContainer(zone, container))
       return
     }
     flushSync(() => setOpening(id))
+    const target = DEMO_ZONES.find((z) => z.id === id)
     startTransition(() => {
       setZoneId(id)
       setContainerId(container)
+      // Open on the wall holding the container a search result points at.
+      setSideId(target && container ? sideOfContainer(target, container) : null)
       setOpening(null)
     })
   }
@@ -234,9 +254,9 @@ export function DemoApp() {
               {zone ? 'Tap another area to switch.' : 'Tap a storage area to see it straight on.'}
             </p>
             <PlanCanvas
-              planUrl={DEMO_PLAN_URL}
-              planWidth={DEMO_PLAN_SIZE.width}
-              planHeight={DEMO_PLAN_SIZE.height}
+              planUrl={null}
+              frame={DEMO_FRAME}
+              drawing={DEMO_DRAWING}
               zones={planZones}
               selectedZoneId={zoneId}
               highlightedIds={highlighted}
@@ -254,6 +274,20 @@ export function DemoApp() {
               <>
                 <p className="eyebrow mb-1">{zoneWithCounts.room_label} / straight on view</p>
                 <h2 className="zonename mb-2">{zoneWithCounts.name}</h2>
+                {sides.length > 1 && activeSide && (
+                  <SidePicker
+                    sides={sides}
+                    activeId={activeSide}
+                    onChange={setSideId}
+                    hitIds={hitSides}
+                    counts={Object.fromEntries(sides.map((side) => [
+                      side.id,
+                      sideView(zoneWithCounts, side.id).shelves
+                        .reduce((n, s) => n + s.containers.reduce((m, c) => m + c.item_count, 0), 0),
+                    ]))}
+                    label={`Walls of ${zoneWithCounts.name}`}
+                  />
+                )}
                 {/*
                   Keyed by zone, so switching closets unmounts this one and
                   mounts a new one. Without the key React keeps the same
@@ -264,9 +298,10 @@ export function DemoApp() {
                   the whole page.
                 */}
                 <ZoneZoom key={zoneWithCounts.id} zoneId={zoneWithCounts.id}>
-                  <div className="zone-arrive">
+                  {/* Keyed by wall too, so switching walls replays the shelves filling in. */}
+                  <div className="zone-arrive" key={activeSide ?? 'all'}>
                     <ElevationCanvas
-                      zone={zoneWithCounts}
+                      zone={sideView(zoneWithCounts, activeSide)}
                       selectedContainerId={containerId}
                       highlightedIds={highlighted}
                       openItems={containerId ? items[containerId] ?? [] : []}
@@ -288,7 +323,7 @@ export function DemoApp() {
                         items={items[selected.container.id] ?? []}
                         moveTargets={zoneWithCounts.shelves.flatMap((s) => s.containers
                           .filter((c) => c.id !== selected.container.id)
-                          .map((c) => ({ id: c.id, label: c.label, shelfName: s.name })))}
+                          .map((c) => ({ id: c.id, label: c.label, shelfName: shelfDisplayName(zoneWithCounts, s) })))}
                         onClose={() => setContainerId(null)}
                         drag={drag}
                       />
