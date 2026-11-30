@@ -114,7 +114,7 @@ export async function itemsInContainer(containerId: string) {
   const supabase = await supabaseServer()
   const { data } = await supabase
     .from('items')
-    .select('id, name, quantity')
+    .select('id, name, quantity, category, tags')
     .eq('container_id', containerId)
     .is('deleted_at', null)
     .order('created_at')

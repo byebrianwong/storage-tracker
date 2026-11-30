@@ -2,8 +2,12 @@
 
 import type { CSSProperties } from 'react'
 import { layoutElevation } from '@/lib/elevation/layout'
-import { layoutOpenBox, pendingItems } from '@/lib/elevation/openBox'
+import {
+  layoutOpenBox, pendingItems, CHIP_ICON, CHIP_ICON_GAP, CHIP_PAD,
+} from '@/lib/elevation/openBox'
+import { iconFor } from '@/lib/icons'
 import { tagColor } from '@/lib/theme/tags'
+import type { ItemDrag } from '@/components/items/useItemDrag'
 import type { ZoneWithLayout } from '@/lib/types'
 
 type Props = {
@@ -16,10 +20,15 @@ type Props = {
    * The list panel is the authoritative view; these are the same items, in the
    * place they actually live.
    */
-  openItems?: { id: string; name: string }[]
+  openItems?: { id: string; name: string; quantity?: number; category?: string | null; tags?: string[] | null }[]
   /** True while those contents are still loading, so the chips go in blank. */
   openPending?: boolean
   onSelect?: (containerId: string) => void
+  /**
+   * Turns every box into a place to drop an item, and lets the chips in the
+   * open box be dragged out.
+   */
+  drag?: ItemDrag
 }
 
 /**
@@ -33,15 +42,17 @@ type Props = {
  * those mean. Nothing here knows a duration.
  */
 export function ElevationCanvas({
-  zone, selectedContainerId, highlightedIds, openItems, openPending, onSelect,
+  zone, selectedContainerId, highlightedIds, openItems, openPending, onSelect, drag,
 }: Props) {
   const layout = layoutElevation(zone)
+  const dragging = drag?.active ?? null
 
   return (
     <svg
       viewBox={`0 0 ${layout.width} ${layout.height}`}
       className="elevation block h-auto w-full"
       data-open={Boolean(selectedContainerId)}
+      data-dragging={Boolean(dragging)}
       role="img"
       aria-label={`Straight on view of ${zone.name}`}
     >
@@ -93,6 +104,9 @@ export function ElevationCanvas({
                 data-selected={selected}
                 data-hit={hit}
                 data-open={selected}
+                data-drop-id={drag ? c.id : undefined}
+                data-drop-label={drag ? c.label : undefined}
+                data-drag-source={dragging?.payload.from === c.id}
                 style={{
                   '--tag-color': tagColor(c.colorTag),
                   '--i': c.order,
@@ -127,26 +141,56 @@ export function ElevationCanvas({
                     width={open.cavity.w} height={open.cavity.h}
                   />
 
-                  {selected && [...open.chips, ...(open.overflowChip ? [open.overflowChip] : [])]
-                    .map((chip) => (
+                  {selected && open.chips.map((chip) => {
+                    const item = chip.pending ? null : openItems?.find((i) => i.id === chip.id)
+                    const draggable = Boolean(drag && item)
+                    return (
                       <g
                         key={chip.id}
-                        className={chip.id === 'overflow' ? 'chip overflow' : 'chip'}
+                        className="chip"
                         data-pending={chip.pending}
+                        data-draggable={draggable}
+                        data-dragging={dragging?.payload.id === chip.id}
                         style={{ '--i': chip.order } as CSSProperties}
+                        {...(draggable && drag && item ? drag.bind({ ...item, from: c.id }) : {})}
                       >
                         <rect x={chip.x} y={chip.y} width={chip.w} height={chip.h} />
+                        {item && (
+                          <path
+                            className="chip-icon"
+                            d={iconFor(item).d}
+                            transform={`translate(${chip.x + CHIP_PAD} ${chip.y + (chip.h - CHIP_ICON) / 2}) scale(${CHIP_ICON / 24})`}
+                          />
+                        )}
                         {chip.label && (
                           <text
-                            x={chip.x + chip.w / 2}
+                            x={chip.x + CHIP_PAD + CHIP_ICON + CHIP_ICON_GAP}
                             y={chip.y + chip.h / 2 + 3.5}
-                            textAnchor="middle"
                           >
                             {chip.label}
                           </text>
                         )}
                       </g>
-                    ))}
+                    )
+                  })}
+                  {selected && open.overflowChip && (
+                    <g
+                      className="chip overflow"
+                      style={{ '--i': open.overflowChip.order } as CSSProperties}
+                    >
+                      <rect
+                        x={open.overflowChip.x} y={open.overflowChip.y}
+                        width={open.overflowChip.w} height={open.overflowChip.h}
+                      />
+                      <text
+                        x={open.overflowChip.x + open.overflowChip.w / 2}
+                        y={open.overflowChip.y + open.overflowChip.h / 2 + 3.5}
+                        textAnchor="middle"
+                      >
+                        {open.overflowChip.label}
+                      </text>
+                    </g>
+                  )}
 
                   {/* Drawn after the contents: the lid is in front of them. */}
                   <rect

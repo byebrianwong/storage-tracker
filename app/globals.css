@@ -652,6 +652,88 @@ html, body { transition: background-color var(--t-mid) var(--ease), color var(--
 }
 }
 
+/* ==========================================================================
+   Moving items by drag and drop
+
+   components/items/useItemDrag.ts does the work. It marks the page while a
+   drag is on (html[data-item-dragging]), marks the box under the pointer
+   (data-drop-over) and, for a moment after a drop, the box that took the item
+   (data-drop-landed). Everything here is styling for those marks.
+   ========================================================================== */
+
+/* The item icon in a panel row. It is also the drag handle on touch screens. */
+.item-icon {
+  display: inline-flex; flex-shrink: 0; align-items: center; justify-content: center;
+  width: 30px; height: 30px; border-radius: var(--radius-sm); color: var(--ink);
+}
+.panel-row[data-draggable="true"] {
+  cursor: grab;
+  -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
+}
+/* The browser must not scroll when a finger starts on the handle. */
+.panel-row[data-draggable="true"] .item-icon { touch-action: none; }
+.panel-row[data-draggable="true"]:hover .item-icon { background: var(--hover); }
+/* The row stays in place, faded, while its ghost is out under the pointer. */
+.panel-row[data-dragging="true"] { opacity: .35 !important; }
+
+html[data-item-dragging], html[data-item-dragging] * { cursor: grabbing !important; }
+html[data-item-dragging] { -webkit-user-select: none; user-select: none; }
+
+/* Destination buttons under a row's Move button. */
+.move-chip {
+  display: inline-flex; align-items: center; min-height: 36px; padding: 6px 10px;
+  font-size: 12px; color: var(--ink); background: var(--field-bg);
+  border: var(--field-border); border-radius: var(--radius-sm); cursor: pointer;
+}
+.move-chip:hover { background: var(--hover); }
+
+/* The card that follows the pointer. It sits above and right of the pointer so a finger does not cover it. */
+.drag-ghost { position: fixed; left: 0; top: 0; z-index: 100; pointer-events: none; will-change: transform; }
+.drag-ghost-card {
+  display: flex; align-items: center; gap: 10px; width: max-content; max-width: 240px;
+  padding: 8px 12px; color: var(--ink); background: var(--panel);
+  border: var(--field-border); border-radius: var(--radius-sm); box-shadow: var(--shadow);
+  transform: translate(14px, calc(-100% - 12px)) rotate(-1.5deg);
+}
+.drag-ghost[data-flip="true"] .drag-ghost-card { transform: translate(calc(-100% - 14px), calc(-100% - 12px)) rotate(1.5deg); }
+.drag-ghost-card[data-over="true"] { border-color: var(--accent-line); outline: 1px solid var(--accent-line); }
+
+/* While dragging, every box is a possible destination, so none is dimmed. */
+.elevation[data-dragging="true"] .box[data-drop-id] { opacity: 1; }
+.box[data-drop-over="true"] rect.body { stroke: var(--accent-line); stroke-width: 3.2; }
+.box[data-drop-over="true"] .shift { transform: translateY(calc(var(--box-lift) * 2)); }
+
+/* Item icons inside the chips of an open box. */
+.chip[data-draggable="true"] { cursor: grab; }
+.chip[data-dragging="true"] { opacity: .35; }
+.chip-icon {
+  fill: none; stroke: var(--chip-ink); stroke-width: 1.25;
+  stroke-linecap: round; stroke-linejoin: round;
+  vector-effect: non-scaling-stroke; pointer-events: none;
+}
+
+/*
+  On a phone the panel is a bottom sheet over most of the closet. While an
+  item is being dragged the sheet drops down out of the way, leaving its top
+  edge showing, so the boxes it was covering can be reached.
+*/
+.item-sheet { transition: transform var(--t-mid) var(--ease); }
+@media (max-width: 1023px) {
+  .item-sheet[data-dragging="true"] { transform: translateY(calc(100% - 64px)); }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  /* The box that just took an item flashes its outline once. */
+  .box[data-drop-landed="true"] rect.body { animation: drop-landed var(--t-slow) var(--ease); }
+  .drag-ghost-card { animation: ghost-lift var(--t-fast) var(--ease); }
+}
+@keyframes drop-landed {
+  from { stroke: var(--accent-line); stroke-width: 6; }
+}
+@keyframes ghost-lift {
+  from { opacity: 0; transform: translate(14px, calc(-100% - 4px)) scale(.94); }
+}
+
 /*
   Section 9.4 again. Everything above is decoration; none of it is the only
   signal for anything, so taking all of it away leaves the app fully usable.

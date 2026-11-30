@@ -1,13 +1,30 @@
 'use client'
 
-import { useEffect, useRef, useState, useTransition, type CSSProperties } from 'react'
-import { deleteItem, moveContents } from '@/app/actions/items'
+import {
+  useEffect, useImperativeHandle, useRef, useState, useTransition,
+  type CSSProperties, type Ref,
+} from 'react'
 import { AddItemForm } from './AddItemForm'
+import { ItemIcon } from './ItemIcon'
+import { useItemActions } from './actions'
+import type { ItemDrag } from './useItemDrag'
 import type { Item } from '@/lib/types'
 
-export type PanelItem = Pick<Item, 'id' | 'name' | 'quantity'> & { pending?: boolean }
+export type PanelItem = Pick<Item, 'id' | 'name' | 'quantity'>
+  & Partial<Pick<Item, 'category' | 'tags'>>
+  & { pending?: boolean }
+
+/** One item changing container, reported so the page can update its counts. */
+export type ItemMove = { item: PanelItem; from: string; to: string }
+
+/** What the page can ask the panel to do. */
+export type ContainerPanelHandle = {
+  /** Move one item out of this container, as if its Move button was used. */
+  moveOut: (itemId: string, to: string) => void
+}
 
 type Props = {
+  ref?: Ref<ContainerPanelHandle>
   containerId: string
   containerLabel: string
   zoneName: string
@@ -17,21 +34,48 @@ type Props = {
   moveTargets: { id: string; label: string; shelfName: string }[]
   notionUrl?: string | null
   onClose?: () => void
+  /** Makes each row draggable onto a container in the elevation. */
+  drag?: ItemDrag
+  /**
+   * Called the moment an item leaves or comes back, before the server answers,
+   * and again in reverse if the server refuses.
+   */
+  onMove?: (move: ItemMove) => void
 }
+
+type Notice = { text: string; undo?: () => void }
 
 /** Long enough for a row to collapse before it leaves the list. */
 const ROW_EXIT_MS = 140
 
 /**
+ * Rows on their way out stay in the list until their collapse has played,
+ * even when fresh data from the page no longer has them. Without this, a
+ * refresh that lands mid animation would snap the row away.
+ */
+function keepLeaving(next: PanelItem[], current: PanelItem[], leaving: ReadonlySet<string>) {
+  const out = [...next]
+  current.forEach((item, i) => {
+    if (leaving.has(item.id) && !next.some((n) => n.id === item.id)) {
+      out.splice(Math.min(i, out.length), 0, item)
+    }
+  })
+  return out
+}
+
+/**
  * Section 9.2. Bottom sheet on mobile, right rail on desktop, same component.
  */
 export function ContainerPanel({
-  containerId, containerLabel, zoneName, shelfName,
-  items: initial, moveTargets, notionUrl, onClose,
+  ref, containerId, containerLabel, zoneName, shelfName,
+  items: initial, moveTargets, notionUrl, onClose, drag, onMove,
 }: Props) {
+  const { deleteItem, moveContents, moveItem } = useItemActions()
   const [items, setItems] = useState<PanelItem[]>(initial)
   const [moveOpen, setMoveOpen] = useState(false)
-  const [notice, setNotice] = useState<string | null>(null)
+  /** The row whose own Move list is open, if any. */
+  const [movingId, setMovingId] = useState<string | null>(null)
+  const [notice, setNotice] = useState<Notice | null>(null)
   const [, start] = useTransition()
   /*
     Rows on their way out. They stay in the list, marked, for as long as the
@@ -63,13 +107,22 @@ export function ContainerPanel({
     }, ROW_EXIT_MS))
   }
 
+  function unmarkLeaving(ids: string[]) {
+    for (const id of ids) kept.current.add(id)
+    setLeaving((prev) => {
+      const next = new Set(prev)
+      for (const id of ids) next.delete(id)
+      return next
+    })
+  }
+
   // Re-sync when the server sends new data, for instance after a Realtime event
   // from the Notion pull worker. Adjusting state during render is React's own
   // recommended pattern for this; an effect would cause a cascading re-render.
   const [lastServerItems, setLastServerItems] = useState(initial)
   if (initial !== lastServerItems) {
     setLastServerItems(initial)
-    setItems(initial)
+    setItems(keepLeaving(initial, items, leaving))
   }
 
   function optimisticAdd(name: string) {
@@ -83,7 +136,7 @@ export function ContainerPanel({
       ? prev.map((i) => (i.id === tempId ? { ...i, id: realId, pending: false } : i))
       // Section 9.3: server rejected it, roll back and show the reason inline.
       : prev.filter((i) => i.id !== tempId))
-    if (error) setNotice(error)
+    if (error) setNotice({ text: error })
   }
 
   function remove(id: string) {
@@ -99,17 +152,66 @@ export function ContainerPanel({
           finished, so do both — kept cancels a commit still to come, and the
           snapshot puts the row back if one already ran.
         */
-        kept.current.add(id)
-        setLeaving((prev) => {
-          const next = new Set(prev)
-          next.delete(id)
-          return next
-        })
+        unmarkLeaving([id])
         setItems(snapshot)
-        setNotice(res.error)
+        setNotice({ text: res.error })
       }
     })
   }
+
+  function labelFor(id: string) {
+    return moveTargets.find((t) => t.id === id)?.label ?? 'that container'
+  }
+
+  /** Moves one item to another container. Drag, drop and the Move list all end here. */
+  function moveOne(item: PanelItem, to: string) {
+    if (to === containerId || item.pending || leaving.has(item.id)) return
+    const snapshot = items
+    setMovingId(null)
+    setLeaving((prev) => new Set(prev).add(item.id))
+    commitLeaving([item.id])
+    onMove?.({ item, from: containerId, to })
+    start(async () => {
+      const res = await moveItem({ id: item.id, containerId: to })
+      if (!res.ok) {
+        unmarkLeaving([item.id])
+        setItems(snapshot)
+        onMove?.({ item, from: to, to: containerId })
+        setNotice({ text: res.error })
+        return
+      }
+      setNotice({
+        text: `Moved ${item.name} to ${labelFor(to)}.`,
+        undo: () => undoMove(item, to),
+      })
+    })
+  }
+
+  /** Brings a moved item back. The page puts it back in the list through onMove. */
+  function undoMove(item: PanelItem, from: string) {
+    setNotice(null)
+    onMove?.({ item, from, to: containerId })
+    start(async () => {
+      const res = await moveItem({ id: item.id, containerId })
+      if (!res.ok) {
+        onMove?.({ item, from: containerId, to: from })
+        setNotice({ text: res.error })
+      }
+    })
+  }
+
+  // The latest list, for calls that arrive from outside a render.
+  const itemsRef = useRef(items)
+  useEffect(() => { itemsRef.current = items })
+  const moveOneRef = useRef(moveOne)
+  useEffect(() => { moveOneRef.current = moveOne })
+
+  useImperativeHandle(ref, () => ({
+    moveOut(itemId, to) {
+      const item = itemsRef.current.find((i) => i.id === itemId)
+      if (item) moveOneRef.current(item, to)
+    },
+  }), [])
 
   function doMove(to: string) {
     setMoveOpen(false)
@@ -124,12 +226,15 @@ export function ContainerPanel({
         for (const id of ids) kept.current.add(id)
         setLeaving(new Set())
         setItems(snapshot)
-        setNotice(res.error)
+        setNotice({ text: res.error })
       } else {
-        setNotice(`Moved ${res.data.moved} ${res.data.moved === 1 ? 'item' : 'items'}.`)
+        for (const item of snapshot) onMove?.({ item, from: containerId, to })
+        setNotice({ text: `Moved ${res.data.moved} ${res.data.moved === 1 ? 'item' : 'items'}.` })
       }
     })
   }
+
+  const draggingId = drag?.active?.payload.id ?? null
 
   return (
     <aside
@@ -148,29 +253,74 @@ export function ContainerPanel({
         )}
       </div>
 
-      <ul className="mt-3 list-none p-0">
-        {items.map((item, i) => (
-          <li
-            key={item.id}
-            className="panel-row rule flex items-center justify-between gap-3 py-2 last:border-b-0"
-            data-leaving={leaving.has(item.id)}
-            data-fresh={Boolean(item.pending)}
-            style={{ '--i': i, opacity: item.pending ? 0.55 : 1 } as CSSProperties}
-          >
-            <span className="min-w-0 truncate text-sm">{item.name}</span>
-            <span className="flex shrink-0 items-center gap-3">
-              <span className="mono muted text-xs">{item.quantity}</span>
-              <button
-                className="muted text-xs underline underline-offset-2"
-                onClick={() => remove(item.id)}
-                disabled={item.pending}
-                aria-label={`Remove ${item.name}`}
-              >
-                Remove
-              </button>
-            </span>
-          </li>
-        ))}
+      {drag && items.length > leaving.size && moveTargets.length > 0 && (
+        <p className="muted mt-2 text-xs">Drag an item onto another box to move it.</p>
+      )}
+
+      <ul className="mt-2 list-none p-0">
+        {items.map((item, i) => {
+          const canDrag = Boolean(drag) && !item.pending && moveTargets.length > 0
+          return (
+            <li
+              key={item.id}
+              className="panel-row rule py-1.5 last:border-b-0"
+              data-leaving={leaving.has(item.id)}
+              data-fresh={Boolean(item.pending)}
+              data-draggable={canDrag}
+              data-dragging={item.id === draggingId}
+              style={{ '--i': i, opacity: item.pending ? 0.55 : 1 } as CSSProperties}
+              {...(canDrag && drag ? drag.bind({ ...item, from: containerId }) : {})}
+            >
+              <div className="flex items-center gap-2.5">
+                <span
+                  className="item-icon"
+                  data-drag-handle={canDrag || undefined}
+                  title={canDrag ? 'Drag to move' : undefined}
+                >
+                  <ItemIcon item={item} />
+                </span>
+                <span className="min-w-0 flex-1 truncate text-sm">{item.name}</span>
+                <span className="flex shrink-0 items-center gap-3">
+                  <span className="mono muted text-xs">{item.quantity}</span>
+                  {moveTargets.length > 0 && (
+                    <button
+                      className="muted text-xs underline underline-offset-2"
+                      onClick={() => setMovingId((id) => (id === item.id ? null : item.id))}
+                      disabled={item.pending}
+                      aria-expanded={movingId === item.id}
+                      aria-label={`Move ${item.name}`}
+                    >
+                      Move
+                    </button>
+                  )}
+                  <button
+                    className="muted text-xs underline underline-offset-2"
+                    onClick={() => remove(item.id)}
+                    disabled={item.pending}
+                    aria-label={`Remove ${item.name}`}
+                  >
+                    Remove
+                  </button>
+                </span>
+              </div>
+
+              {movingId === item.id && (
+                <div className="enter-banner mt-1.5 flex flex-wrap gap-1.5" role="group" aria-label={`Move ${item.name} to`}>
+                  {moveTargets.map((t) => (
+                    <button
+                      key={t.id}
+                      className="move-chip"
+                      onClick={() => moveOne(item, t.id)}
+                    >
+                      {t.label}
+                      <span className="mono muted ml-1.5 text-[10px]">{t.shelfName}</span>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </li>
+          )
+        })}
         {items.length === leaving.size && (
           <li className="muted py-2 text-sm">Nothing logged here yet. Add the first item.</li>
         )}
@@ -216,7 +366,14 @@ export function ContainerPanel({
       )}
 
       {notice && (
-        <p role="status" className="muted enter-fade mt-2 text-sm">{notice}</p>
+        <p role="status" className="muted enter-fade mt-2 flex items-center gap-2 text-sm">
+          <span className="min-w-0">{notice.text}</span>
+          {notice.undo && (
+            <button className="shrink-0 underline underline-offset-2" onClick={notice.undo}>
+              Undo
+            </button>
+          )}
+        </p>
       )}
     </aside>
   )
