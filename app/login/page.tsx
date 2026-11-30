@@ -5,12 +5,30 @@ import Link from 'next/link'
 import { useSearchParams } from 'next/navigation'
 import { supabaseBrowser } from '@/lib/db/browser'
 
+function linkErrorMessage(code: string): string {
+  if (code === 'missing_token') {
+    return 'That sign in link was incomplete. Send a new one below.'
+  }
+  if (/code verifier/i.test(code)) {
+    return 'That sign in link was opened in a different browser from the one that asked for it. Send a new one below and open it in this browser.'
+  }
+  if (/expired|invalid/i.test(code)) {
+    return 'That sign in link has expired or was already used. Send a new one below.'
+  }
+  return `That sign in link didn't work (${code.replace(/\.$/, '')}). Send a new one below.`
+}
+
 function LoginForm() {
   const params = useSearchParams()
   const next = params.get('next') ?? '/plan'
+  // /auth/confirm sends people back here with ?error= when a link fails.
+  // Show it, or a failed link looks like nothing happened.
+  const linkError = params.get('error')
   const [email, setEmail] = useState('')
-  const [state, setState] = useState<'idle' | 'sending' | 'sent' | 'error'>('idle')
-  const [message, setMessage] = useState('')
+  const [state, setState] = useState<'idle' | 'sending' | 'sent' | 'error'>(
+    linkError ? 'error' : 'idle',
+  )
+  const [message, setMessage] = useState(linkError ? linkErrorMessage(linkError) : '')
 
   async function send(e: React.FormEvent) {
     e.preventDefault()
