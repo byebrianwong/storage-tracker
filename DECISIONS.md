@@ -324,9 +324,18 @@ any viewport and any zoom, with no runtime dependency and nothing to measure.
 `expandForTouch` is still applied against intrinsic dimensions as a second layer
 for degenerate shapes.
 
-**Not verified end to end.** The embedded browser used during the build has no
-working `ResizeObserver` or `elementFromPoint`, so hit testing could not be
-exercised. Worth one pass on a real phone.
+The visible zone shape is `polygon.body`, not a bare `polygon`, so that none of
+the zone paint rules outrank `.hitarea`. They did until this was fixed:
+`.zone polygon` is more specific than `.hitarea`, so the hit layer was painted
+like a real zone and got `stroke-width: 1.2` instead of 24. Every zone was drawn
+at its expanded hit size and there was no touch slop. Keep new zone paint on
+`polygon.body`.
+
+**Verified at 360px.** Measured with `elementFromPoint` on `/demo`: every one of
+the nine zones has a tappable span of at least 46px on its narrow axis, against
+real shapes as thin as 12px, and a tap 15px outside the drawn shape selects it.
+Before the fix the same zones measured 24 to 25px. Not yet tried on a real phone
+with a real finger.
 
 ### Search ranking (§8)
 

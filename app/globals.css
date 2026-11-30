@@ -117,7 +117,7 @@
 }
 
 [data-skin="c"] .roomlabel { fill: #7E74A5; }
-[data-skin="c"] .zone[data-selected="true"] polygon { stroke: #F0ECFA; stroke-width: 2; }
+[data-skin="c"] .zone[data-selected="true"] polygon.body { stroke: #F0ECFA; stroke-width: 2; }
 
 /*
   Direction C colours every container by its category. That CANNOT go through
@@ -132,12 +132,12 @@
   Using var(--tag-color) directly in the `fill` declaration on the shape itself
   resolves it against the shape's own inherited value, which is what we want.
 */
-[data-skin="c"] .zone polygon { fill: var(--tag-color, #4A4066); }
+[data-skin="c"] .zone polygon.body { fill: var(--tag-color, #4A4066); }
 [data-skin="c"] .box rect.body { fill: var(--tag-color, #4A4066); }
 [data-skin="c"] .box rect.lid { fill: var(--tag-color, #4A4066); filter: brightness(.88); }
 [data-skin="c"] .chip rect { fill: var(--tag-color, #4A4066); }
-[data-skin="c"] .zone:hover polygon { fill: var(--zone-hover); }
-[data-skin="c"] .zone[data-selected="true"] polygon { fill: var(--accent); }
+[data-skin="c"] .zone:hover polygon.body { fill: var(--zone-hover); }
+[data-skin="c"] .zone[data-selected="true"] polygon.body { fill: var(--accent); }
 
 * { box-sizing: border-box; }
 
@@ -199,7 +199,7 @@ html, body {
   so keyboard focus is unaffected.
 */
 .zone:focus, .box:focus { outline: none; }
-.zone:focus-visible polygon, .box:focus-visible rect.body {
+.zone:focus-visible polygon.body, .box:focus-visible rect.body {
   stroke: var(--focus); stroke-width: 2.6;
 }
 
@@ -230,13 +230,13 @@ html, body {
   padding: 1px 4px; border-radius: var(--radius-sm);
 }
 .zone { cursor: pointer; }
-.zone polygon {
+.zone polygon.body {
   fill: var(--zone-fill); stroke: var(--zone-stroke); stroke-width: 1.2;
   vector-effect: non-scaling-stroke;
 }
-.zone:hover polygon { fill: var(--zone-hover); }
-.zone[data-selected="true"] polygon { fill: var(--accent); stroke: var(--accent-line); stroke-width: 1.6; }
-.zone[data-hit="true"] polygon { stroke: var(--hot); stroke-width: 2.4; }
+.zone:hover polygon.body { fill: var(--zone-hover); }
+.zone[data-selected="true"] polygon.body { fill: var(--accent); stroke: var(--accent-line); stroke-width: 1.6; }
+.zone[data-hit="true"] polygon.body { stroke: var(--hot); stroke-width: 2.4; }
 .zone[data-selected="true"] .zonelabel { font-weight: 600; }
 /*
   Expanded hit polygons from section 5.2: invisible, but they take the taps.
@@ -246,6 +246,12 @@ html, body {
   closet on a 360px phone still gets a finger sized target without measuring the
   rendered size in JavaScript. pointer-events: all makes an unpainted stroke
   hit-testable; without it a fully transparent stroke is ignored.
+
+  These rules only win because the visible shape is `polygon.body` and the hit
+  layer is a bare `.hitarea`. A rule written as `.zone polygon` would be more
+  specific than `.hitarea` and would paint the hit layer too, which is what used
+  to happen: every zone was drawn at its expanded hit size and the 24px slop did
+  not exist. Keep new zone paint on `polygon.body`.
 */
 .hitarea {
   fill: transparent;
