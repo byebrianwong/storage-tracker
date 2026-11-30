@@ -2,7 +2,7 @@ import { NextResponse, type NextRequest } from 'next/server'
 import { supabaseService } from '@/lib/db/service'
 import { dispatchDrain } from '@/lib/sync/dispatch'
 import {
-  verifySignature, isPageEvent, isSchemaEvent, pageIdFromEvent,
+  verifySignature, handshakeDecision, isPageEvent, isSchemaEvent, pageIdFromEvent,
   type NotionWebhookEvent,
 } from '@/lib/sync/webhook'
 
@@ -24,25 +24,8 @@ export async function POST(request: NextRequest) {
   const signature = request.headers.get('x-notion-signature')
   const db = supabaseService()
 
-  // Step 1: the one time handshake. Notion posts the token with no signature.
-  if (body.verification_token && !signature) {
-    console.warn(
-      '[notion webhook] verification token received, paste this into the Notion UI:',
-      body.verification_token,
-    )
-    const { data: config } = await db.from('notion_config').select('household_id').limit(1).maybeSingle()
-    if (config) {
-      await db.from('notion_secrets').upsert({
-        household_id: config.household_id,
-        webhook_verification_token: body.verification_token,
-        updated_at: new Date().toISOString(),
-      })
-    }
-    return NextResponse.json({ ok: true })
-  }
-
-  // Step 2: verify every subsequent delivery. Reading notion_secrets requires
-  // the service role; RLS returns nothing to anyone else.
+  // The saved token is the key every delivery is checked against. Reading
+  // notion_secrets requires the service role; RLS returns nothing to anyone else.
   const { data: secret } = await db
     .from('notion_secrets')
     .select('household_id, webhook_verification_token')
@@ -54,6 +37,38 @@ export async function POST(request: NextRequest) {
     ?? process.env.NOTION_WEBHOOK_VERIFICATION_TOKEN
     ?? null
 
+  // Step 1: the one-time verification request. See handshakeDecision for the rules.
+  const handshake = handshakeDecision(body, token !== null)
+  if (handshake === 'store') {
+    const { data: config } = await db.from('notion_config').select('household_id').limit(1).maybeSingle()
+    if (!config) {
+      console.warn(
+        '[notion webhook] verification token received, but Notion is not connected yet ' +
+        'on Settings → Sync, so it was not saved. Connect first, then resend the token from Notion.',
+      )
+      return NextResponse.json({ ok: true })
+    }
+    console.warn(
+      '[notion webhook] verification token received, paste this into the Notion UI:',
+      body.verification_token,
+    )
+    await db.from('notion_secrets').upsert({
+      household_id: config.household_id,
+      webhook_verification_token: body.verification_token,
+      updated_at: new Date().toISOString(),
+    })
+    return NextResponse.json({ ok: true })
+  }
+  if (handshake === 'already_have_token') {
+    console.warn(
+      '[notion webhook] a new verification token arrived, but one is already saved, so it ' +
+      'was ignored. To switch to a new subscription, delete the row in ' +
+      'storage_tracker.notion_secrets, then resend the token from Notion.',
+    )
+    return NextResponse.json({ ok: true })
+  }
+
+  // Step 2: verify every other delivery.
   if (!verifySignature(raw, signature, token)) {
     return NextResponse.json({ error: 'Bad signature' }, { status: 401 })
   }
