@@ -1,7 +1,7 @@
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { currentHouseholdId } from '@/lib/db/server'
-import { currentFloor, planSignedUrl, zonesForPlan, unsortedCount } from '@/lib/queries'
+import { currentFloor, floorPlan, planSignedUrl, zonesForPlan, unsortedCount } from '@/lib/queries'
 import { PlanView } from './PlanView'
 
 export default async function PlanPage() {
@@ -13,7 +13,7 @@ export default async function PlanPage() {
     return (
       <div className="surface p-8 text-center">
         <p className="muted mb-4 text-sm">No home set up yet.</p>
-        <Link className="btn primary" href="/setup/plan">Upload your floor plan</Link>
+        <Link className="btn primary" href="/setup/plan">Set up your floor plan</Link>
       </div>
     )
   }
@@ -24,6 +24,7 @@ export default async function PlanPage() {
     unsortedCount(householdId),
   ])
 
+  const plan = floorPlan(floor)
   const totalItems = zones.reduce((n, z) => n + z.itemCount, 0)
 
   return (
@@ -34,7 +35,7 @@ export default async function PlanPage() {
           <h1 className="zonename">{(floor.name as string) ?? 'Main floor'}</h1>
         </div>
         <Link className="mono muted text-[11px] no-underline" href="/setup/plan">
-          Edit zones
+          Edit floor plan
         </Link>
       </div>
 
@@ -52,8 +53,8 @@ export default async function PlanPage() {
 
       <PlanView
         planUrl={planUrl}
-        planWidth={(floor.plan_width as number) ?? 0}
-        planHeight={(floor.plan_height as number) ?? 0}
+        frame={plan.frame}
+        drawing={plan.drawing}
         zones={zones}
       />
 

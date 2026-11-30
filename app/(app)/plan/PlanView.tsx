@@ -4,16 +4,18 @@ import { useState } from 'react'
 import { flushSync } from 'react-dom'
 import { useRouter } from 'next/navigation'
 import { PlanCanvas, type PlanZone } from '@/components/plan/PlanCanvas'
+import type { PlanFrame } from '@/lib/plan/drawing'
+import type { PlanDrawing } from '@/lib/types'
 
 type Props = {
   planUrl: string | null
-  planWidth: number
-  planHeight: number
+  frame: PlanFrame
+  drawing: PlanDrawing
   zones: PlanZone[]
 }
 
 /** Section 9.1: tapping a zone navigates to the elevation view. */
-export function PlanView({ planUrl, planWidth, planHeight, zones }: Props) {
+export function PlanView({ planUrl, frame, drawing, zones }: Props) {
   const router = useRouter()
   /*
     The elevation needs a server round trip, so between the tap and the new
@@ -28,8 +30,8 @@ export function PlanView({ planUrl, planWidth, planHeight, zones }: Props) {
   return (
     <PlanCanvas
       planUrl={planUrl}
-      planWidth={planWidth}
-      planHeight={planHeight}
+      frame={frame}
+      drawing={drawing}
       zones={zones}
       openingZoneId={opening}
       onSelect={(zoneId) => {

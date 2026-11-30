@@ -11,11 +11,11 @@ const container = (over: Partial<ZoneWithLayout['shelves'][0]['containers'][0]> 
 const zone = (shelves: ZoneWithLayout['shelves']): ZoneWithLayout => ({
   id: 'z1', floor_id: 'f1', name: 'Entry closet', code: 'A1', room_label: 'Entry',
   polygon: [[0, 0], [1, 0], [1, 1]], label_anchor: null, grid_cols: 12,
-  notes: null, sort_order: 0, shelves,
+  notes: null, sort_order: 0, sides: [], shelves,
 })
 
 const shelf = (over: Partial<ZoneWithLayout['shelves'][0]> = {}): ZoneWithLayout['shelves'][0] => ({
-  id: 's1', zone_id: 'z1', name: 'Top shelf', row_index: 0, height_units: 1,
+  id: 's1', zone_id: 'z1', side_id: 'side1', name: 'Top shelf', row_index: 0, height_units: 1,
   containers: [container()], ...over,
 })
 

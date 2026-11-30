@@ -33,9 +33,26 @@ export const ZoneSchema = z.object({
 })
 export type Zone = z.infer<typeof ZoneSchema>
 
+/**
+ * One wall of a closet with storage on it. A reach-in closet has one; a walk-in
+ * usually has three (left, back, right). Each has its own column grid.
+ */
+export const ZoneSideSchema = z.object({
+  id: z.uuid(),
+  zone_id: z.uuid(),
+  name: z.string().min(1),
+  position: z.number().int(),
+  grid_cols: z.number().int().min(1).max(48),
+})
+export type ZoneSide = z.infer<typeof ZoneSideSchema>
+
+/** The most sides a closet can have: left, back, right and the door wall. */
+export const MAX_SIDES = 4
+
 export const ShelfSchema = z.object({
   id: z.uuid(),
   zone_id: z.uuid(),
+  side_id: z.uuid(),
   name: z.string().min(1),
   row_index: z.number().int().min(0),
   height_units: z.number().int().min(1).max(4),
@@ -71,9 +88,46 @@ export const ItemSchema = z.object({
 })
 export type Item = z.infer<typeof ItemSchema>
 
-/** A zone with its shelves and containers, the unit the elevation renderer takes. */
+/**
+ * A zone with its sides, shelves and containers.
+ *
+ * The elevation renderer draws one side at a time: `sideView` in
+ * lib/closet/sides.ts narrows this to one side's shelves and sets `grid_cols`
+ * to that side's column count. An empty `sides` list means the zone predates
+ * sides (demo data, tests) and all of its shelves form one wall.
+ */
 export type ZoneWithLayout = Zone & {
+  sides: ZoneSide[]
   shelves: (Shelf & { containers: (Container & { item_count: number })[] })[]
+}
+
+/* -------------------------------------------------------------------------- */
+/* Drawn floor plans                                                           */
+/* -------------------------------------------------------------------------- */
+
+export const WALL_KINDS = ['wall', 'door', 'window'] as const
+export type WallKind = (typeof WALL_KINDS)[number]
+
+/** A straight line on the plan, normalized like every other plan point. */
+export const WallSchema = z.object({
+  a: PointSchema,
+  b: PointSchema,
+  kind: z.enum(WALL_KINDS).default('wall'),
+})
+export type Wall = { a: Point; b: Point; kind: WallKind }
+
+/** A room name written on the plan. Normalized position of its centre. */
+export const PlanLabelSchema = z.object({
+  x: z.number(),
+  y: z.number(),
+  text: z.string().min(1).max(40),
+})
+export type PlanLabel = z.infer<typeof PlanLabelSchema>
+
+/** Everything drawn on a floor apart from the zones. */
+export type PlanDrawing = {
+  walls: Wall[]
+  labels: PlanLabel[]
 }
 
 /** The full location path shown on every search result. Section 8. */

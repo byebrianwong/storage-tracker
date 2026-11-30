@@ -4,6 +4,8 @@ import { useCallback, useEffect, useState } from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { ElevationCanvas } from '@/components/elevation/ElevationCanvas'
 import { ZoneZoom } from '@/components/elevation/ZoneZoom'
+import { SidePicker } from '@/components/elevation/SidePicker'
+import { orderedSides, shelfDisplayName, sideOfContainer, sideView } from '@/lib/closet/sides'
 import { ContainerPanel, type PanelItem } from '@/components/items/ContainerPanel'
 import { supabaseBrowser } from '@/lib/db/browser'
 import { DB_SCHEMA } from '@/lib/db/constants'
@@ -25,6 +27,11 @@ export function ZoneView({ zone, containers, initialSelectedId, initialItems }: 
   const search = useSearchParams()
 
   const [selectedId, setSelectedId] = useState<string | null>(initialSelectedId)
+  const sides = orderedSides(zone)
+  // Open on the wall holding the deep linked container, else the first wall.
+  const [sideId, setSideId] = useState<string>(
+    () => (initialSelectedId && sideOfContainer(zone, initialSelectedId)) || sides[0].id,
+  )
   const [items, setItems] = useState<PanelItem[]>(initialItems)
   const [loading, setLoading] = useState(false)
   /*
@@ -38,7 +45,7 @@ export function ZoneView({ zone, containers, initialSelectedId, initialItems }: 
   // hand written version, which it had to skip.
   const shown = selectedId ?? closing
   const selected = zone.shelves
-    .flatMap((shelf) => shelf.containers.map((c) => ({ container: c, shelfName: shelf.name })))
+    .flatMap((shelf) => shelf.containers.map((c) => ({ container: c, shelfName: shelfDisplayName(zone, shelf) })))
     .find((entry) => entry.container.id === shown) ?? null
 
   const loadItems = useCallback(async (containerId: string) => {
@@ -98,11 +105,25 @@ export function ZoneView({ zone, containers, initialSelectedId, initialItems }: 
   return (
     <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
       <div className="min-w-0">
+        {sides.length > 1 && (
+          <SidePicker
+            sides={sides}
+            activeId={sideId}
+            onChange={setSideId}
+            counts={Object.fromEntries(sides.map((side) => [
+              side.id,
+              sideView(zone, side.id).shelves
+                .reduce((n, s) => n + s.containers.reduce((m, c) => m + c.item_count, 0), 0),
+            ]))}
+            label={`Walls of ${zone.name}`}
+          />
+        )}
         {/* The far end of the zoom out of the floor plan. */}
         <ZoneZoom zoneId={zone.id}>
-          <div className="zone-arrive">
+          {/* Keyed by wall, so switching walls replays the shelves filling in. */}
+          <div className="zone-arrive" key={sideId}>
             <ElevationCanvas
-              zone={zone}
+              zone={sideView(zone, sideId)}
               selectedContainerId={selectedId}
               openItems={items}
               openPending={loading}

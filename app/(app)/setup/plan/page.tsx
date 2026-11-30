@@ -1,10 +1,10 @@
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { currentHouseholdId, supabaseServer } from '@/lib/db/server'
-import { currentFloor, planSignedUrl } from '@/lib/queries'
+import { currentFloor, floorPlan, planSignedUrl } from '@/lib/queries'
 import { PolygonSchema } from '@/lib/types'
 import { PlanEditor, type EditorZone } from '@/components/plan/PlanEditor'
-import { PlanUpload } from './PlanUpload'
+import { PlanSettings } from './PlanSettings'
 
 /** The plan is a signed URL with a one hour expiry, so never prerender this. */
 export const dynamic = 'force-dynamic'
@@ -41,7 +41,10 @@ async function editorZones(floorId: string): Promise<EditorZone[]> {
   })
 }
 
-/** Section 5.1 and 5.3: upload the plan, then draw zones on it. */
+/**
+ * Section 5.1 and 5.3, extended: draw the plan (walls, rooms, doors,
+ * windows, names) with or without an uploaded image, and mark the storage.
+ */
 export default async function SetupPlanPage() {
   const householdId = await currentHouseholdId()
   if (!householdId) redirect('/login')
@@ -55,40 +58,39 @@ export default async function SetupPlanPage() {
     )
   }
 
-  const floorId = floor.id as string
+  const plan = floorPlan(floor)
   const planUrl = await planSignedUrl(floor.plan_path as string | null)
-  const zones = planUrl ? await editorZones(floorId) : []
+  const zones = await editorZones(plan.id)
 
   return (
     <>
       <div className="mb-3 flex items-end justify-between gap-3">
         <div>
           <p className="eyebrow">Setup</p>
-          <h1 className="zonename">{(floor.name as string) ?? 'Main floor'}</h1>
+          <h1 className="zonename">{plan.name}</h1>
         </div>
         <Link className="mono muted text-[11px] no-underline" href="/plan">
-          Back to the plan
+          Done, back to the plan
         </Link>
       </div>
 
-      <div className={planUrl ? 'mb-3' : ''}>
-        <PlanUpload floorId={floorId} hasPlan={planUrl !== null} />
-      </div>
+      <PlanSettings
+        // Remount when the size changes, so the inputs show the stored values.
+        key={`${plan.frame.widthFt}x${plan.frame.depthFt}:${plan.hasImage}`}
+        floorId={plan.id}
+        frame={plan.frame}
+      />
 
-      {planUrl && (
-        <PlanEditor
-          floorId={floorId}
-          planUrl={planUrl}
-          planWidth={(floor.plan_width as number | null) ?? 0}
-          planHeight={(floor.plan_height as number | null) ?? 0}
-          zones={zones}
-        />
-      )}
-
-      <p className="mono muted mt-4 text-[10px]">
-        Zones are stored as normalized coordinates, so re-uploading the plan at a different
-        resolution keeps every shape where it is.
-      </p>
+      <PlanEditor
+        // The editor seeds its drawing once. A resize or a new image moves
+        // every stored point on the server, so start it over from the new copy.
+        key={`${plan.frame.widthFt}x${plan.frame.depthFt}:${plan.hasImage}:${floor.plan_path ?? ''}`}
+        floorId={plan.id}
+        planUrl={planUrl}
+        frame={plan.frame}
+        drawing={plan.drawing}
+        zones={zones}
+      />
     </>
   )
 }

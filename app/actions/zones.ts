@@ -4,6 +4,8 @@ import { revalidatePath } from 'next/cache'
 import { z } from 'zod'
 import { supabaseServer, currentHouseholdId } from '@/lib/db/server'
 import { LabelAnchorSchema } from '@/lib/types'
+import { CLOSET_TEMPLATE_IDS } from '@/lib/closet/sides'
+import { applyTemplate } from '@/lib/closet/server'
 import type { ActionResult } from '@/app/actions/items'
 
 /**
@@ -46,14 +48,16 @@ const CreateZone = z.object({
   code: Code,
   polygon: NormalizedPolygon,
   labelAnchor: LabelAnchorSchema.nullish(),
+  /** Closet type to set up its walls and shelves from. Left out: one empty wall. */
+  template: z.enum(CLOSET_TEMPLATE_IDS).optional(),
 })
 
-export async function createZone(input: unknown): Promise<ActionResult<{ id: string }>> {
+export async function createZone(input: unknown): Promise<ActionResult<{ id: string; warning?: string }>> {
   const parsed = CreateZone.safeParse(input)
   if (!parsed.success) {
     return { ok: false, error: parsed.error.issues[0]?.message ?? 'Invalid zone' }
   }
-  const { floorId, name, roomLabel, code, polygon, labelAnchor } = parsed.data
+  const { floorId, name, roomLabel, code, polygon, labelAnchor, template } = parsed.data
 
   const householdId = await currentHouseholdId()
   if (!householdId) return { ok: false, error: 'Not signed in' }
@@ -86,9 +90,19 @@ export async function createZone(input: unknown): Promise<ActionResult<{ id: str
 
   if (error) return { ok: false, error: error.message }
 
+  const id = data.id as string
   revalidatePath('/plan')
   revalidatePath('/setup/plan')
-  return { ok: true, data: { id: data.id as string } }
+
+  if (template && template !== 'blank') {
+    const setUp = await applyTemplate(supabase, id, template)
+    if (!setUp.ok) {
+      // The zone exists; only its shelves are missing. Say so, and keep the id
+      // so the editor still shows the zone that was drawn.
+      return { ok: true, data: { id, warning: `Saved, but its shelves could not be set up: ${setUp.error}` } }
+    }
+  }
+  return { ok: true, data: { id } }
 }
 
 const UpdateZonePolygon = z.object({

@@ -16,7 +16,8 @@ test('uploads a plan, draws a zone, and the geometry survives a reload', async (
   const canvas = page.getByRole('group', { name: /storage areas|floor plan/i })
   await expect(canvas).toBeVisible({ timeout: 30_000 })
 
-  // Rectangle mode is the default, section 5.3.
+  // The editor opens on the Select tool; C picks the Closet tool.
+  await page.keyboard.press('c')
   const box = await canvas.boundingBox()
   if (!box) throw new Error('plan canvas has no box')
 
@@ -27,7 +28,7 @@ test('uploads a plan, draws a zone, and the geometry survives a reload', async (
 
   // The inline form appears in place, not on a separate page.
   await page.getByLabel(/name/i).first().fill('Entry closet')
-  await page.getByRole('button', { name: /save|create/i }).first().click()
+  await page.getByRole('button', { name: /add storage area|save/i }).first().click()
 
   await expect(page.getByText('Entry closet')).toBeVisible()
 

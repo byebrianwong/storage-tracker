@@ -263,6 +263,99 @@ html, body {
 }
 .leader { stroke: var(--hair); stroke-width: 1; vector-effect: non-scaling-stroke; }
 
+/* ---------- drawn plan: walls, doors, windows, room names, grid ---------- */
+/*
+  The sheet a drawn plan sits on. --field-bg is the near white of the mock's
+  plan image in direction A and the dark well of direction C, so a drawn plan
+  reads like the uploaded one did.
+*/
+.plan-sheet { background: var(--field-bg); border: var(--rule); }
+.drawing line { vector-effect: non-scaling-stroke; fill: none; stroke-linecap: square; }
+.plan-wall .stroke, .plan-window .stroke { stroke: var(--wall); stroke-width: 4; }
+/* A door is a gap in the wall, the colour of the sheet, with a thin leaf. */
+.plan-door .gap { stroke: var(--field-bg); stroke-width: 8; stroke-linecap: butt; }
+.plan-door .leaf { stroke: var(--muted); stroke-width: 1.2; stroke-dasharray: 3 2; stroke-linecap: butt; }
+/* A window is the wall with a pale stripe down the middle. */
+.plan-window .glass { stroke: var(--field-bg); stroke-width: 1.6; stroke-linecap: butt; }
+.drawing [data-selected="true"] .stroke,
+.drawing [data-selected="true"] .leaf { stroke: var(--accent-line); }
+.drawing [data-selected="true"] .gap { stroke: var(--accent); }
+/* Editor only: a wide invisible line on top of each wall that takes the tap. */
+.drawing .pick { stroke: transparent; stroke-width: 18; pointer-events: stroke; cursor: pointer; }
+.roomname {
+  font-family: var(--mono); font-size: 9px; letter-spacing: .12em;
+  text-transform: uppercase; color: var(--muted);
+}
+.plan-grid line { vector-effect: non-scaling-stroke; stroke: var(--hair); stroke-width: 1; opacity: .22; }
+.plan-grid line.major { opacity: .5; }
+
+/* ---------- plan editor ---------- */
+.toolbtn {
+  display: inline-flex; align-items: center; gap: 6px;
+  min-height: 34px; padding: 4px 9px; font-size: 12px;
+  background: transparent; color: var(--ink);
+  border: 1px solid transparent; border-radius: var(--radius-sm); cursor: pointer;
+}
+.toolbtn:hover:not(:disabled) { background: var(--hover); }
+.toolbtn[aria-pressed="true"] {
+  background: var(--accent); border-color: var(--accent-line); color: var(--on-accent);
+}
+.toolbtn:disabled { opacity: .45; cursor: not-allowed; }
+.toolbtn kbd { font-size: 9px; opacity: .6; }
+/* Shown on small screens too: the editor is usable by touch, keys are a bonus. */
+.plan .preview {
+  fill: var(--accent); fill-opacity: .3; stroke: var(--accent-line); stroke-width: 2;
+  stroke-dasharray: 5 3; vector-effect: non-scaling-stroke;
+}
+.measure {
+  transform: translate(10px, -130%); padding: 1px 5px; font-size: 10px;
+  background: var(--ink); color: var(--paper); border-radius: var(--radius-sm);
+}
+.roomname.editable {
+  background: transparent; border: 1px dashed transparent; padding: 2px 4px; cursor: move;
+}
+.roomname.editable:hover { border-color: var(--hair); }
+.roomname.editable[data-selected="true"] { border-color: var(--accent-line); color: var(--ink); }
+.choice {
+  display: block; padding: 8px 10px; cursor: pointer;
+  border: var(--field-border); border-radius: var(--radius-sm); background: var(--field-bg);
+}
+.choice[data-checked="true"] { border-color: var(--accent-line); box-shadow: inset 0 0 0 1px var(--accent-line); }
+.choice:focus-within { outline: 2px solid var(--focus); outline-offset: 1px; }
+
+/* ---------- closet editor ---------- */
+.closet-editor .colguide { stroke: var(--hair); stroke-width: .5; stroke-dasharray: 2 3; opacity: .6; }
+.closet-editor .box.editable { cursor: grab; }
+.closet-editor .box.editable[data-dragging="true"] { opacity: .35; }
+.closet-editor .box.editable[data-pending="true"] { opacity: .6; }
+.closet-editor .box.editable[data-selected="true"] rect.body { stroke: var(--accent-line); stroke-width: 3; }
+.closet-editor .edge { fill: var(--accent-line); opacity: .35; cursor: ew-resize; }
+.closet-editor .edge:hover { opacity: .7; }
+.closet-editor .ghost {
+  fill: var(--accent); fill-opacity: .35; stroke: var(--accent-line); stroke-width: 2;
+  stroke-dasharray: 6 4; pointer-events: none;
+}
+.closet-editor .ghost[data-valid="false"] { fill: var(--err); stroke: var(--err); }
+.iconbtn {
+  min-width: 30px; min-height: 30px; padding: 0; font-size: 14px; line-height: 1;
+  background: transparent; color: var(--ink); border: var(--field-border);
+  border-radius: var(--radius-sm); cursor: pointer;
+}
+.iconbtn:hover:not(:disabled) { background: var(--hover); }
+.iconbtn:disabled { opacity: .35; cursor: not-allowed; }
+
+/* ---------- closet sides: the wall picker above a walk-in's elevation ---------- */
+.sidekey line { stroke-linecap: round; }
+.sidekey .wall { stroke: var(--muted); stroke-width: 3; cursor: pointer; }
+.sidekey .wall[data-hit="true"] { stroke: var(--hot); }
+.sidekey .wall[data-active="true"] { stroke: var(--accent-line); stroke-width: 6; }
+.sidekey .door { stroke: var(--hair); stroke-width: 1; stroke-dasharray: 2 2; }
+.sidetab { min-height: 34px; padding: 4px 10px; font-size: 12px; }
+.sidetab[data-active="true"] {
+  background: var(--accent); border-color: var(--accent-line); color: var(--on-accent);
+}
+.sidetab[data-hit="true"]:not([data-active="true"]) { border-color: var(--hot); }
+
 /* ---------- elevation ---------- */
 .frame { fill: var(--case-fill); stroke: var(--case-stroke); stroke-width: 2; rx: var(--case-rx); }
 .board { stroke: var(--case-stroke); stroke-width: 2; }

@@ -157,8 +157,8 @@ app/
   (app)/plan                  floor plan, the home screen
   (app)/zone/[zoneId]         elevation view, container panel
   (app)/search                full search results
-  (app)/setup/plan            upload plan, draw zones
-  (app)/setup/zone/[zoneId]   shelf and container editor
+  (app)/setup/plan            draw the plan (walls, rooms, doors, closets), image optional
+  (app)/setup/zone/[zoneId]   closet editor: walls, shelves, containers
   (app)/settings/sync         Notion connection, sync log, conflicts
   (app)/settings/access       review and approve access requests
   demo                        public demo, sample data, no database
