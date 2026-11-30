@@ -1,25 +1,63 @@
 import type { Metadata, Viewport } from 'next'
 import { cookies } from 'next/headers'
-import { IBM_Plex_Sans, IBM_Plex_Mono, Courier_Prime, Bitter, Outfit } from 'next/font/google'
+import localFont from 'next/font/local'
 import type { SkinId } from '@/lib/theme/tags'
 import './globals.css'
 
-// Self hosted rather than a stylesheet link: no render blocking request to
-// fonts.googleapis.com, and no third party origin to allow in a CSP.
-const plexSans = IBM_Plex_Sans({
-  variable: '--font-plex-sans', subsets: ['latin'], weight: ['400', '500', '600'], display: 'swap',
+/*
+  Fonts are files in app/fonts, not downloaded from Google at build time.
+
+  next/font/google fetches every font file from Google on each build. On
+  Vercel that fetch fails now and then, and Turbopack then fails the whole
+  build ("Can't resolve '@vercel/turbopack-next/internal/font/google/font'").
+  Files in the repo mean the build never touches the network for fonts.
+
+  These are the same Latin files Google serves. Plex Sans, Bitter and Outfit
+  are variable fonts, one file for every weight; the weight range is the one
+  the app uses. All five are under the SIL Open Font License, which asks for
+  the license to travel with the files: see app/fonts/licenses.
+
+  The page still loads them from this site, never from fonts.googleapis.com,
+  so there is no third party origin to allow in a CSP.
+*/
+const plexSans = localFont({
+  src: './fonts/ibm-plex-sans-latin-variable.woff2',
+  weight: '400 600',
+  variable: '--font-plex-sans',
+  display: 'swap',
 })
-const plexMono = IBM_Plex_Mono({
-  variable: '--font-plex-mono', subsets: ['latin'], weight: ['400', '500'], display: 'swap',
+const plexMono = localFont({
+  src: [
+    { path: './fonts/ibm-plex-mono-latin-400.woff2', weight: '400', style: 'normal' },
+    { path: './fonts/ibm-plex-mono-latin-500.woff2', weight: '500', style: 'normal' },
+  ],
+  variable: '--font-plex-mono',
+  display: 'swap',
+  // The local loader can only size a fallback to Arial or Times New Roman,
+  // both wrong for a monospace font. The CSS falls back to ui-monospace.
+  adjustFontFallback: false,
 })
-const courierPrime = Courier_Prime({
-  variable: '--font-courier-prime', subsets: ['latin'], weight: ['400', '700'], display: 'swap',
+const courierPrime = localFont({
+  src: [
+    { path: './fonts/courier-prime-latin-400.woff2', weight: '400', style: 'normal' },
+    { path: './fonts/courier-prime-latin-700.woff2', weight: '700', style: 'normal' },
+  ],
+  variable: '--font-courier-prime',
+  display: 'swap',
+  adjustFontFallback: false,
 })
-const bitter = Bitter({
-  variable: '--font-bitter', subsets: ['latin'], weight: ['400', '600'], display: 'swap',
+const bitter = localFont({
+  src: './fonts/bitter-latin-variable.woff2',
+  weight: '400 600',
+  variable: '--font-bitter',
+  display: 'swap',
+  adjustFontFallback: 'Times New Roman',
 })
-const outfit = Outfit({
-  variable: '--font-outfit', subsets: ['latin'], weight: ['400', '500', '700'], display: 'swap',
+const outfit = localFont({
+  src: './fonts/outfit-latin-variable.woff2',
+  weight: '400 700',
+  variable: '--font-outfit',
+  display: 'swap',
 })
 
 export const metadata: Metadata = {
