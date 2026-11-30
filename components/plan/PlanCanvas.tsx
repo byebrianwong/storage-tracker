@@ -107,7 +107,15 @@ export function PlanCanvas({
     }
   }), [zones, planWidth, planHeight])
 
-  const openingZone = decorated.find((z) => z.id === openingZoneId) ?? null
+  /*
+    The overlay only exists to hand the zoom's name to the elevation. If the
+    elevation already shows this zone, it already holds that name, and adding
+    the overlay would put two live elements on one view transition name, which
+    makes React error the transition. So: never both.
+  */
+  const openingZone = openingZoneId && openingZoneId !== selectedZoneId
+    ? decorated.find((z) => z.id === openingZoneId) ?? null
+    : null
 
   const empty = !planUrl && drawing.walls.length === 0 && drawing.labels.length === 0 && zones.length === 0
   if (empty) {

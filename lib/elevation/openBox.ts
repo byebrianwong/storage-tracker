@@ -31,7 +31,10 @@ export const MAX_CHIPS = 8
 export const CHIP_FONT = 10
 const ADVANCE = 0.58
 /** Horizontal padding inside a chip. */
-const CHIP_PAD = 7
+export const CHIP_PAD = 7
+/** The item icon at the left of each chip, and the space after it. */
+export const CHIP_ICON = 12
+export const CHIP_ICON_GAP = 4
 
 export type OpenChip = {
   id: string
@@ -141,7 +144,8 @@ export function layoutOpenBox(
 
   const chips = items.slice(0, shown).map((item, i) => ({
     id: item.id,
-    label: pending ? '' : fitLabel(item.name, chipW),
+    // The icon takes the left of the chip, so the name gets what is left.
+    label: pending ? '' : fitLabel(item.name, chipW - CHIP_ICON - CHIP_ICON_GAP),
     pending,
     order: i,
     ...slot(i),

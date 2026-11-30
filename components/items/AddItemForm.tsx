@@ -1,7 +1,7 @@
 'use client'
 
 import { useRef, useState, useTransition } from 'react'
-import { addItem } from '@/app/actions/items'
+import { useItemActions } from './actions'
 
 type Props = {
   containerId: string
@@ -22,6 +22,7 @@ export function AddItemForm({ containerId, onOptimistic, onSettled }: Props) {
   const [more, setMore] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [pending, start] = useTransition()
+  const { addItem } = useItemActions()
   const input = useRef<HTMLInputElement>(null)
 
   function submit(e: React.FormEvent) {

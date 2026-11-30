@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import { useRouter } from 'next/navigation'
+import { ItemIcon } from '@/components/items/ItemIcon'
 import type { SearchHit } from '@/lib/types'
 
 /**
@@ -127,11 +128,16 @@ export function SearchBox() {
               onMouseEnter={() => setActive(i)}
               onClick={() => go(hit)}
             >
-              {hit.name}
-              <span className="mono muted mt-0.5 block text-[11px]">
-                {hit.location
-                  ? `${hit.location.zone_name} / ${hit.location.shelf_name} / ${hit.location.container_label}`
-                  : 'Unsorted'}
+              <span className="flex items-center gap-2.5">
+                <ItemIcon item={hit} className="shrink-0" />
+                <span className="min-w-0">
+                  {hit.name}
+                  <span className="mono muted mt-0.5 block text-[11px]">
+                    {hit.location
+                      ? `${hit.location.zone_name} / ${hit.location.shelf_name} / ${hit.location.container_label}`
+                      : 'Unsorted'}
+                  </span>
+                </span>
               </span>
             </button>
           ))}

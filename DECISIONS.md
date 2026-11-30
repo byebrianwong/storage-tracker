@@ -346,6 +346,56 @@ container name matches — which is what makes "pantry" return the pantry's
 contents. Trigram threshold is 0.25: loose enough for a transposition in a short
 word, tight enough not to return the table.
 
+### Moving items by drag: pointer events, not the HTML drag API
+
+Items move between containers by dragging a row in the panel, or a chip in the
+open box, onto another box in the elevation. The code is
+`components/items/useItemDrag.ts`.
+
+It uses pointer events instead of the browser's built-in drag and drop API.
+That API does not work on most phones, and the app is mostly used on a phone.
+With pointer events, one code path covers mouse, touch and pen.
+
+On a touch screen there are two ways to start a drag:
+
+- Press the item icon and move. The icon has `touch-action: none`, so the page
+  does not scroll.
+- Press and hold anywhere else on the row for about a quarter second. A quick
+  swipe still scrolls the list.
+
+Boxes are drop targets because they carry `data-drop-id`. The hook finds them
+with `elementFromPoint`, so the list and the elevation do not have to know
+about each other. On a phone the bottom sheet slides down during a drag so the
+boxes it covered can be reached.
+
+Every move can be undone from the notice that follows it. Each row also has a
+Move button that lists the other boxes, for keyboards, screen readers, and
+anyone who would rather not drag.
+
+The demo now uses the real `ContainerPanel`. It swaps in local versions of
+the four item actions through `ItemActionsProvider`, so the demo runs the same
+code as the app.
+
+Drags reach only the boxes in the zone on screen. Moving an item to a different
+closet still means opening that item's search result or using Move contents.
+
+### Item icons: one stroked path per icon, picked from the item name
+
+`lib/icons` has 237 line icons for common household things. Each icon is
+one SVG path on a 24 by 24 grid, drawn as a 1.5 stroke. The same path works as
+an `<svg>` in the list and as a `<path>` inside the elevation SVG.
+
+`iconFor(item)` picks the icon from the item's name, then its category, then
+its tags, then falls back to a plain box. Each icon lists the words that select
+it. A longer phrase beats a shorter one ("sleeping bag" beats "bag"). Between
+phrases of the same length the rightmost wins, because the last noun usually
+says what the thing is: "dog harness" is a harness.
+
+The icons are drawn for this app instead of taken from a library. The common
+libraries do not cover storage items well: sleeping bags, ornaments, packing
+cubes, and so on. To check them by eye, run
+`pnpm tsx scripts/icon-sheet.ts sheet.html` and open the file.
+
 ### Drawn floor plans: walls are jsonb on the floor, in the same 0..1 units
 
 A plan no longer needs an uploaded image. A floor now stores its real size in
