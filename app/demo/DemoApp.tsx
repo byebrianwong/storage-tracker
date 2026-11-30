@@ -1,11 +1,16 @@
 'use client'
 
-import { startTransition, useMemo, useState, type CSSProperties } from 'react'
+import { startTransition, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { flushSync } from 'react-dom'
 import Link from 'next/link'
 import { PlanCanvas } from '@/components/plan/PlanCanvas'
 import { ElevationCanvas } from '@/components/elevation/ElevationCanvas'
 import { ZoneZoom } from '@/components/elevation/ZoneZoom'
+import { ContainerPanel, type ContainerPanelHandle } from '@/components/items/ContainerPanel'
+import { DragGhost } from '@/components/items/DragGhost'
+import { ItemIcon } from '@/components/items/ItemIcon'
+import { ItemActionsProvider, type ItemActions } from '@/components/items/actions'
+import { useItemDrag } from '@/components/items/useItemDrag'
 import { SKINS, type SkinId } from '@/lib/theme/tags'
 import {
   DEMO_ZONES, DEMO_ITEMS, DEMO_PLAN_ZONES, DEMO_INDEX, DEMO_TOTAL_ITEMS,
@@ -31,7 +36,56 @@ export function DemoApp() {
   const [containerId, setContainerId] = useState<string | null>(null)
   const [items, setItems] = useState<Record<string, DemoItem[]>>(DEMO_ITEMS)
   const [query, setQuery] = useState('')
-  const [draft, setDraft] = useState('')
+
+  /*
+    The panel's writes, done to local state instead of the database. The panel
+    is the same component the app uses; only these four functions differ.
+  */
+  const demoActions = useMemo<ItemActions>(() => {
+    const ok = <T,>(data: T) => Promise.resolve({ ok: true as const, data })
+    /** Takes an item out of whichever container has it. */
+    const pluck = (all: Record<string, DemoItem[]>, id: string) => {
+      let found: DemoItem | null = null
+      const rest = Object.fromEntries(Object.entries(all).map(([cid, list]) => [cid, list.filter((i) => {
+        if (i.id !== id) return true
+        found = i
+        return false
+      })]))
+      return { rest, found: found as DemoItem | null }
+    }
+    return {
+      addItem(input) {
+        const { containerId, name } = input as { containerId: string; name: string }
+        const id = `new-${Math.random().toString(36).slice(2)}`
+        setItems((prev) => ({
+          ...prev, [containerId]: [...(prev[containerId] ?? []), { id, name: name.trim(), quantity: 1 }],
+        }))
+        return ok({ id })
+      },
+      deleteItem(input) {
+        const { id } = input as { id: string }
+        setItems((prev) => pluck(prev, id).rest)
+        return ok(undefined)
+      },
+      moveItem(input) {
+        const { id, containerId } = input as { id: string; containerId: string }
+        setItems((prev) => {
+          const { rest, found } = pluck(prev, id)
+          return found ? { ...rest, [containerId]: [...(rest[containerId] ?? []), found] } : prev
+        })
+        return ok(undefined)
+      },
+      moveContents(input) {
+        const { from, to } = input as { from: string; to: string }
+        const moved = items[from]?.length ?? 0
+        setItems((prev) => ({ ...prev, [from]: [], [to]: [...(prev[to] ?? []), ...(prev[from] ?? [])] }))
+        return ok({ moved })
+      },
+    }
+  }, [items])
+
+  const panel = useRef<ContainerPanelHandle>(null)
+  const drag = useItemDrag({ onDrop: (item, to) => panel.current?.moveOut(item.id, to) })
 
   const zone = DEMO_ZONES.find((z) => z.id === zoneId) ?? null
 
@@ -148,9 +202,14 @@ export function DemoApp() {
                   style={{ '--i': i } as CSSProperties}
                   onClick={() => openHit(h)}
                 >
-                  {h.item.name}
-                  <span className="mono muted mt-0.5 block text-[11px]">
-                    {h.zoneName} / {h.shelfName} / {h.containerLabel}
+                  <span className="flex items-center gap-2.5">
+                    <ItemIcon item={h.item} className="shrink-0" />
+                    <span className="min-w-0">
+                      {h.item.name}
+                      <span className="mono muted mt-0.5 block text-[11px]">
+                        {h.zoneName} / {h.shelfName} / {h.containerLabel}
+                      </span>
+                    </span>
                   </span>
                 </button>
               ))}
@@ -193,77 +252,34 @@ export function DemoApp() {
                       highlightedIds={highlighted}
                       openItems={containerId ? items[containerId] ?? [] : []}
                       onSelect={setContainerId}
+                      drag={drag}
                     />
                   </div>
                 </ZoneZoom>
 
                 {selected && (
-                  <aside className="surface panel-in mt-3 p-4" key={selected.container.id}>
-                    <h3 className="zonename">{selected.container.label}</h3>
-                    <p className="mono muted mt-0.5 text-xs">
-                      {zoneWithCounts.name} / {selected.shelfName}
-                    </p>
-
-                    <ul className="mt-3 list-none p-0">
-                      {(items[selected.container.id] ?? []).map((item, i) => (
-                        <li
-                          key={item.id}
-                          className="panel-row rule flex items-center justify-between gap-3 py-2 last:border-b-0"
-                          style={{ '--i': i } as CSSProperties}
-                        >
-                          <span className="text-sm">{item.name}</span>
-                          <button
-                            className="muted text-xs underline underline-offset-2"
-                            onClick={() => setItems((prev) => ({
-                              ...prev,
-                              [selected.container.id]: (prev[selected.container.id] ?? [])
-                                .filter((i) => i.id !== item.id),
-                            }))}
-                            aria-label={`Remove ${item.name}`}
-                          >
-                            Remove
-                          </button>
-                        </li>
-                      ))}
-                      {(items[selected.container.id] ?? []).length === 0 && (
-                        <li className="muted py-2 text-sm">
-                          Nothing logged here yet. Add the first item.
-                        </li>
-                      )}
-                    </ul>
-
-                    <form
-                      className="mt-3 flex gap-2"
-                      onSubmit={(e) => {
-                        e.preventDefault()
-                        const name = draft.trim()
-                        if (!name) return
-                        setItems((prev) => ({
-                          ...prev,
-                          [selected.container.id]: [
-                            ...(prev[selected.container.id] ?? []),
-                            { id: `new-${Math.random().toString(36).slice(2)}`, name, quantity: 1 },
-                          ],
-                        }))
-                        setDraft('')
-                      }}
-                    >
-                      <input
-                        className="field"
-                        value={draft}
-                        onChange={(e) => setDraft(e.target.value)}
-                        placeholder="Add an item"
-                        aria-label="Add an item"
+                  <div className="panel-in mt-3" key={selected.container.id}>
+                    <ItemActionsProvider value={demoActions}>
+                      <ContainerPanel
+                        ref={panel}
+                        containerId={selected.container.id}
+                        containerLabel={selected.container.label}
+                        zoneName={zoneWithCounts.name}
+                        shelfName={selected.shelfName}
+                        items={items[selected.container.id] ?? []}
+                        moveTargets={zoneWithCounts.shelves.flatMap((s) => s.containers
+                          .filter((c) => c.id !== selected.container.id)
+                          .map((c) => ({ id: c.id, label: c.label, shelfName: s.name })))}
+                        onClose={() => setContainerId(null)}
+                        drag={drag}
                       />
-                      <button className="btn primary shrink-0" type="submit" disabled={!draft.trim()}>
-                        Add
-                      </button>
-                    </form>
+                    </ItemActionsProvider>
                     <p className="muted mt-2 text-xs">
                       Try it — this is the real thing, it just forgets on reload.
                     </p>
-                  </aside>
+                  </div>
                 )}
+                <DragGhost drag={drag} />
               </>
             ) : (
               <div className="surface enter-fade flex h-full min-h-48 flex-col items-center justify-center p-8 text-center">

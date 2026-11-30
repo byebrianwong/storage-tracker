@@ -1,10 +1,14 @@
 'use client'
 
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { ElevationCanvas } from '@/components/elevation/ElevationCanvas'
 import { ZoneZoom } from '@/components/elevation/ZoneZoom'
-import { ContainerPanel, type PanelItem } from '@/components/items/ContainerPanel'
+import {
+  ContainerPanel, type ContainerPanelHandle, type ItemMove, type PanelItem,
+} from '@/components/items/ContainerPanel'
+import { DragGhost } from '@/components/items/DragGhost'
+import { useItemDrag } from '@/components/items/useItemDrag'
 import { supabaseBrowser } from '@/lib/db/browser'
 import { DB_SCHEMA } from '@/lib/db/constants'
 import type { ZoneWithLayout } from '@/lib/types'
@@ -34,6 +38,32 @@ export function ZoneView({ zone, containers, initialSelectedId, initialItems }: 
   */
   const [closing, setClosing] = useState<string | null>(null)
 
+  /*
+    Item counts changed by moves the server has not confirmed yet, by
+    container id. The box counts come from the server with the zone, so these
+    are thrown away whenever a fresh zone arrives, which already includes them.
+  */
+  const [countDelta, setCountDelta] = useState<Record<string, number>>({})
+  const [lastZone, setLastZone] = useState(zone)
+  if (zone !== lastZone) {
+    setLastZone(zone)
+    setCountDelta({})
+  }
+  const shownZone = Object.keys(countDelta).length === 0 ? zone : {
+    ...zone,
+    shelves: zone.shelves.map((s) => ({
+      ...s,
+      containers: s.containers.map((c) => ({
+        ...c, item_count: Math.max(0, c.item_count + (countDelta[c.id] ?? 0)),
+      })),
+    })),
+  }
+
+  const panel = useRef<ContainerPanelHandle>(null)
+  // A drop hands the move to the panel, which owns the list, the animation,
+  // the server call and the undo.
+  const drag = useItemDrag({ onDrop: (item, to) => panel.current?.moveOut(item.id, to) })
+
   // Plain derivation, not useMemo: the compiler memoizes this better than the
   // hand written version, which it had to skip.
   const shown = selectedId ?? closing
@@ -41,17 +71,32 @@ export function ZoneView({ zone, containers, initialSelectedId, initialItems }: 
     .flatMap((shelf) => shelf.containers.map((c) => ({ container: c, shelfName: shelf.name })))
     .find((entry) => entry.container.id === shown) ?? null
 
-  const loadItems = useCallback(async (containerId: string) => {
-    setLoading(true)
+  /**
+   * Fetches a container's items. A quiet load (a refresh of the container
+   * already open) keeps the current list on screen until the new one arrives,
+   * instead of blanking it.
+   */
+  const loadItems = useCallback(async (containerId: string, quiet = false) => {
+    if (!quiet) setLoading(true)
     const { data } = await supabaseBrowser()
       .from('items')
-      .select('id, name, quantity')
+      .select('id, name, quantity, category, tags')
       .eq('container_id', containerId)
       .is('deleted_at', null)
       .order('created_at')
     setItems((data ?? []) as PanelItem[])
     setLoading(false)
   }, [])
+
+  /** Keeps the open box and the counts in step with a move, before the server answers. */
+  function applyMove({ item, from, to }: ItemMove) {
+    setCountDelta((d) => ({ ...d, [from]: (d[from] ?? 0) - 1, [to]: (d[to] ?? 0) + 1 }))
+    setItems((prev) => {
+      if (from === selectedId) return prev.filter((i) => i.id !== item.id)
+      if (to === selectedId && !prev.some((i) => i.id === item.id)) return [...prev, item]
+      return prev
+    })
+  }
 
   function select(containerId: string) {
     setClosing(null)
@@ -85,7 +130,7 @@ export function ZoneView({ zone, containers, initialSelectedId, initialItems }: 
     const channel = supabase
       .channel(`zone-${zone.id}`)
       .on('postgres_changes', { event: '*', schema: DB_SCHEMA, table: 'items' }, () => {
-        if (selectedId) void loadItems(selectedId)
+        if (selectedId) void loadItems(selectedId, true)
         router.refresh()
       })
       .on('postgres_changes', { event: '*', schema: DB_SCHEMA, table: 'containers' }, () => {
@@ -102,11 +147,12 @@ export function ZoneView({ zone, containers, initialSelectedId, initialItems }: 
         <ZoneZoom zoneId={zone.id}>
           <div className="zone-arrive">
             <ElevationCanvas
-              zone={zone}
+              zone={shownZone}
               selectedContainerId={selectedId}
               openItems={items}
               openPending={loading}
               onSelect={select}
+              drag={drag}
             />
           </div>
         </ZoneZoom>
@@ -115,9 +161,11 @@ export function ZoneView({ zone, containers, initialSelectedId, initialItems }: 
       {/* Section 9.2: bottom sheet on mobile, right rail on desktop. */}
       {selected && (
         <div
-          className={`${closing ? 'panel-out' : 'panel-in'} fixed inset-x-0 bottom-0 z-40 max-h-[70dvh] overflow-auto p-3 lg:static lg:z-auto lg:max-h-none lg:p-0`}
+          className={`${closing ? 'panel-out' : 'panel-in'} item-sheet fixed inset-x-0 bottom-0 z-40 max-h-[70dvh] overflow-auto p-3 lg:static lg:z-auto lg:max-h-none lg:p-0`}
+          data-dragging={Boolean(drag.active)}
         >
           <ContainerPanel
+            ref={panel}
             key={selected.container.id}
             containerId={selected.container.id}
             containerLabel={selected.container.label}
@@ -126,9 +174,13 @@ export function ZoneView({ zone, containers, initialSelectedId, initialItems }: 
             items={loading ? [] : items}
             moveTargets={containers.filter((c) => c.id !== selected.container.id)}
             onClose={close}
+            drag={drag}
+            onMove={applyMove}
           />
         </div>
       )}
+
+      <DragGhost drag={drag} />
     </div>
   )
 }

@@ -131,5 +131,7 @@ export async function moveItem(input: unknown): Promise<ActionResult> {
 
   dispatchDrain()
   revalidatePath('/plan')
+  // The zone page shows per box counts, which this move just changed.
+  revalidatePath('/zone/[zoneId]', 'page')
   return { ok: true, data: undefined }
 }

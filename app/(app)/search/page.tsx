@@ -1,4 +1,5 @@
 import Link from 'next/link'
+import { ItemIcon } from '@/components/items/ItemIcon'
 import { supabaseServer } from '@/lib/db/server'
 
 type Row = {
@@ -47,18 +48,24 @@ export default async function SearchPage({
             {r.zone_id && r.container_id ? (
               <Link
                 href={`/zone/${r.zone_id}?container=${r.container_id}`}
-                className="block py-3 no-underline"
+                className="flex items-center gap-3 py-3 no-underline"
                 style={{ color: 'var(--ink)' }}
               >
-                <span className="text-sm">{r.name}</span>
-                <span className="mono muted mt-0.5 block text-[11px]">
-                  {r.zone_name} / {r.shelf_name} / {r.container_label}
+                <ItemIcon item={r} className="shrink-0" />
+                <span className="min-w-0">
+                  <span className="text-sm">{r.name}</span>
+                  <span className="mono muted mt-0.5 block text-[11px]">
+                    {r.zone_name} / {r.shelf_name} / {r.container_label}
+                  </span>
                 </span>
               </Link>
             ) : (
-              <div className="py-3">
-                <span className="text-sm">{r.name}</span>
-                <span className="mono muted mt-0.5 block text-[11px]">Unsorted</span>
+              <div className="flex items-center gap-3 py-3">
+                <ItemIcon item={r} className="shrink-0" />
+                <span className="min-w-0">
+                  <span className="text-sm">{r.name}</span>
+                  <span className="mono muted mt-0.5 block text-[11px]">Unsorted</span>
+                </span>
               </div>
             )}
           </li>
