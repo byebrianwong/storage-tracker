@@ -81,7 +81,7 @@ export function AddItemForm({ containerId, onOptimistic, onSettled }: Props) {
       </button>
 
       {more && (
-        <div className="mt-2 grid gap-2">
+        <div className="enter-banner mt-2 grid gap-2">
           <input
             className="field" value={category} onChange={(e) => setCategory(e.target.value)}
             placeholder="Category, for example Camping" aria-label="Category"
@@ -94,7 +94,7 @@ export function AddItemForm({ containerId, onOptimistic, onSettled }: Props) {
       )}
 
       {error && (
-        <p role="alert" className="mt-2 text-sm" style={{ color: 'var(--err)' }}>{error}</p>
+        <p role="alert" className="enter-fade mt-2 text-sm" style={{ color: 'var(--err)' }}>{error}</p>
       )}
     </form>
   )

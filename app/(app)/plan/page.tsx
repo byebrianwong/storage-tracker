@@ -28,7 +28,7 @@ export default async function PlanPage() {
 
   return (
     <>
-      <div className="mb-3 flex items-end justify-between gap-3">
+      <div className="enter-fade mb-3 flex items-end justify-between gap-3">
         <div>
           <p className="eyebrow">Floor plan</p>
           <h1 className="zonename">{(floor.name as string) ?? 'Main floor'}</h1>
@@ -42,7 +42,7 @@ export default async function PlanPage() {
       {unsorted.count > 0 && unsorted.zoneId && (
         <Link
           href={`/zone/${unsorted.zoneId}?container=${unsorted.containerId}`}
-          className="surface mb-3 flex items-center gap-2 px-3 py-2 text-sm no-underline"
+          className="surface enter-banner mb-3 flex items-center gap-2 px-3 py-2 text-sm no-underline"
           style={{ color: 'var(--ink)', borderColor: 'var(--warn)' }}
         >
           <span className="dot" data-state="pending" aria-hidden="true" />

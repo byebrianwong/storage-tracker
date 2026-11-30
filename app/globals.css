@@ -26,9 +26,30 @@
   --case-fill: #FDFEFE; --case-stroke: #16232E; --case-rx: 0px;
   --box-fill: url(#hatch); --box-stroke: #16232E; --box-rx: 0px;
   --box-ink: #16232E; --box-meta: #6C7B86; --label-weight: 500;
+  --lid-fill: var(--case-fill); --lid-stroke: #16232E;
+  --chip-fill: #C9DAE6; --chip-stroke: #16232E; --chip-ink: #16232E;
   --plate-display: none; --knob-display: none; --dim-display: inline;
   --plate-fill: none; --plate-stroke: none; --knob-fill: none;
   --plan-label-ink: #16232E; --plan-label-bg: rgba(253,254,254,.82);
+
+  /* Motion. One token set per direction, same as every other visual decision. */
+  --ease: cubic-bezier(.22, 1, .36, 1);
+  --ease-in: cubic-bezier(.4, 0, 1, 1);
+  --t-fast: 120ms; --t-mid: 260ms; --t-slow: 420ms;
+  /* Per box delay in the shelf entrance, and per item delay in a list. */
+  --stagger: 42ms; --stagger-item: 34ms;
+  /*
+    How the lid tips back when a box opens: mostly foreshortening (squash) and
+    a lift, with only a hint of rotation.
+
+    The rotation has to stay small because a box can be one column wide or
+    twelve, and a fixed angle displaces the ends of a wide lid far more than a
+    narrow one — at five degrees the lid of a full width rod hangs out over its
+    neighbours. Squash and lift are proportional to the lid itself, so they
+    read the same at every width.
+  */
+  --lid-tilt: -1deg; --lid-squash: .34; --lid-lift: -11px;
+  --box-lift: -5px;
 }
 
 [data-skin="b"] {
@@ -47,10 +68,19 @@
   --case-fill: #C9B892; --case-stroke: #6B5836; --case-rx: 3px;
   --box-fill: #EFE5CE; --box-stroke: #6B5836; --box-rx: 2px;
   --box-ink: #2E2417; --box-meta: #7A6A50; --label-weight: 700;
+  --lid-fill: #D8C8A6; --lid-stroke: #6B5836;
+  --chip-fill: #F7F1E2; --chip-stroke: #8E7A56; --chip-ink: #2E2417;
   --plate-display: inline; --knob-display: inline;
   --plate-fill: #F7F1E2; --plate-stroke: #8E7A56; --knob-fill: #A8802C;
   --dim-display: none;
   --plan-label-ink: #2E2417; --plan-label-bg: rgba(245,237,219,.86);
+
+  /* Card catalog: a wooden drawer has mass, so everything is slower. */
+  --ease: cubic-bezier(.2, .9, .3, 1);
+  --t-fast: 150ms; --t-mid: 320ms; --t-slow: 520ms;
+  --stagger: 54ms; --stagger-item: 44ms;
+  --lid-tilt: -.6deg; --lid-squash: .3; --lid-lift: -9px;
+  --box-lift: -3px;
 }
 
 [data-skin="c"] {
@@ -71,10 +101,19 @@
   --case-fill: #191428; --case-stroke: #3D3459; --case-rx: 14px;
   --box-fill: var(--tag-color, #4A4066); --box-stroke: transparent; --box-rx: 10px;
   --box-ink: #221C33; --box-meta: #4A3F6B; --label-weight: 500;
+  --lid-fill: #2C2442; --lid-stroke: transparent;
+  --chip-fill: #F0ECFA; --chip-stroke: transparent; --chip-ink: #221C33;
   --plate-display: none; --knob-display: none; --dim-display: none;
   --plate-fill: none; --plate-stroke: none; --knob-fill: none;
   /* the plan asset stays a light document even on the dark shell */
   --plan-label-ink: #221C33; --plan-label-bg: rgba(240,236,250,.88);
+
+  /* Bins: plastic, light, a little springy. */
+  --ease: cubic-bezier(.34, 1.56, .64, 1);
+  --t-fast: 110ms; --t-mid: 240ms; --t-slow: 380ms;
+  --stagger: 36ms; --stagger-item: 28ms;
+  --lid-tilt: -1.6deg; --lid-squash: .42; --lid-lift: -14px;
+  --box-lift: -7px;
 }
 
 [data-skin="c"] .roomlabel { fill: #7E74A5; }
@@ -95,6 +134,8 @@
 */
 [data-skin="c"] .zone polygon.body { fill: var(--tag-color, #4A4066); }
 [data-skin="c"] .box rect.body { fill: var(--tag-color, #4A4066); }
+[data-skin="c"] .box rect.lid { fill: var(--tag-color, #4A4066); filter: brightness(.88); }
+[data-skin="c"] .chip rect { fill: var(--tag-color, #4A4066); }
 [data-skin="c"] .zone:hover polygon.body { fill: var(--zone-hover); }
 [data-skin="c"] .zone[data-selected="true"] polygon.body { fill: var(--accent); }
 
@@ -234,6 +275,12 @@ html, body {
 .box:hover rect.body { stroke: var(--accent-line); }
 .box[data-selected="true"] rect.body { stroke: var(--accent-line); stroke-width: 2.6; }
 .box[data-hit="true"] rect.body { stroke: var(--hot); stroke-width: 2.6; }
+.box rect.lid {
+  fill: var(--lid-fill);
+  stroke: var(--lid-stroke);
+  stroke-width: 1.2;
+  rx: var(--box-rx);
+}
 .box .plate { display: var(--plate-display); fill: var(--plate-fill); stroke: var(--plate-stroke); stroke-width: .8; }
 .box .knob { display: var(--knob-display); fill: var(--knob-fill); }
 .boxtitle { font-family: var(--label); font-size: 11px; font-weight: var(--label-weight); fill: var(--box-ink); }
@@ -247,12 +294,368 @@ html, body {
 .dot[data-state="pending"] { background: var(--warn); }
 .dot[data-state="error"] { background: var(--err); }
 
-@media (prefers-reduced-motion: no-preference) {
-  .zone polygon.body, .box rect.body { transition: fill .12s ease, stroke .12s ease; }
+/* ============================================================================
+   Motion
+
+   Three rules hold everywhere below.
+
+   1. Every duration, easing and distance is a custom property declared per
+      skin, exactly like colour. A box in direction B is wood and opens slowly;
+      the same box in direction C is plastic and springs. The markup is identical.
+   2. Stagger comes from the data. layoutElevation() numbers each shelf and each
+      box in drawing order, the renderer writes that number into --i, and the
+      delay is a multiplication. No timers, no sequencing code.
+   3. State transitions use `transition` rather than keyframes wherever the state
+      can be reversed, so closing a box plays the opening backwards for free.
+      Keyframes are only for things that happen once on mount.
+
+   The whole section is inert under prefers-reduced-motion, at the bottom.
+   ========================================================================== */
+
+@keyframes fade-up {
+  from { opacity: 0; transform: translateY(8px); }
+  to   { opacity: 1; transform: none; }
 }
+@keyframes fade-in {
+  from { opacity: 0; }
+  to   { opacity: 1; }
+}
+/* A line that draws itself. Works on any <line> carrying pathLength="1". */
+@keyframes draw-line {
+  from { stroke-dashoffset: 1; }
+  to   { stroke-dashoffset: 0; }
+}
+/* The closet filling up: each box drops onto its shelf and settles. */
+@keyframes box-in {
+  from { opacity: 0; transform: translateY(-14px) scaleY(.82); }
+  60%  { opacity: 1; }
+  to   { opacity: 1; transform: none; }
+}
+/* An item coming up out of an opened box. */
+@keyframes chip-rise {
+  from { opacity: 0; transform: translateY(16px) scale(.8); }
+  to   { opacity: 1; transform: none; }
+}
+@keyframes skeleton {
+  0%, 100% { opacity: .25; }
+  50%      { opacity: .6; }
+}
+@keyframes hot-pulse {
+  0%, 100% { stroke-width: 2.4; opacity: 1; }
+  50%      { stroke-width: 5; opacity: .75; }
+}
+@keyframes dot-pulse {
+  0%, 100% { transform: scale(1); opacity: 1; }
+  50%      { transform: scale(1.5); opacity: .5; }
+}
+@keyframes sheet-up {
+  from { opacity: 0; transform: translateY(14px); }
+  to   { opacity: 1; transform: none; }
+}
+@keyframes sheet-down {
+  from { opacity: 1; transform: none; }
+  to   { opacity: 0; transform: translateY(14px); }
+}
+@keyframes row-in {
+  from { opacity: 0; transform: translateX(-10px); }
+  to   { opacity: 1; transform: none; }
+}
+/* Leaving rows collapse their own height so the list closes up behind them. */
+@keyframes row-out {
+  from { opacity: 1; transform: none; max-height: 56px; }
+  to   { opacity: 0; transform: translateX(14px); max-height: 0; padding-top: 0; padding-bottom: 0; }
+}
+@keyframes just-added {
+  from { background: var(--accent); }
+  to   { background: transparent; }
+}
+@keyframes pop-down {
+  from { opacity: 0; transform: translateY(-6px) scaleY(.96); }
+  to   { opacity: 1; transform: none; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+
+/* ---------- shared chrome ---------- */
+
+/* Switching direction eases rather than snapping. */
+html, body { transition: background-color var(--t-mid) var(--ease), color var(--t-mid) var(--ease); }
+
+.btn {
+  transition:
+    transform var(--t-fast) var(--ease),
+    background-color var(--t-fast) var(--ease),
+    border-color var(--t-fast) var(--ease);
+}
+.btn:hover:not(:disabled) { transform: translateY(-1px); }
+.btn:active:not(:disabled) { transform: translateY(0) scale(.97); }
+
+.dot { transition: background-color var(--t-mid) var(--ease); }
+/* Queued work is the one thing on screen that should keep asking to be noticed. */
+.dot[data-state="pending"] { animation: dot-pulse 1.8s ease-in-out infinite; }
+
+/* A banner that was not there a moment ago drops in rather than appearing. */
+.enter-banner { animation: pop-down var(--t-mid) var(--ease) backwards; }
+.enter-fade { animation: fade-in var(--t-mid) var(--ease) backwards; }
+.enter-up { animation: fade-up var(--t-slow) var(--ease) backwards; }
+
+/* ---------- floor plan ---------- */
+
+.zone polygon.body {
+  transform-box: fill-box;
+  transform-origin: center;
+  transition:
+    fill var(--t-fast) ease,
+    stroke var(--t-fast) ease,
+    transform var(--t-mid) var(--ease);
+}
+.zone:hover polygon.body { transform: scale(1.04); }
+.zone:active polygon.body { transform: scale(.99); }
+.zonelabel { transition: opacity var(--t-fast) ease, transform var(--t-mid) var(--ease); }
+.zone:hover ~ * .zonelabel { opacity: 1; }
+
+/* Zones arrive left to right when the plan first draws. */
+.zone { animation: fade-in var(--t-mid) var(--ease) backwards; animation-delay: calc(var(--i, 0) * var(--stagger)); }
+
+/*
+  The tapped closet, between the tap and the next screen.
+
+  The elevation needs a server round trip, so without this the plan sits
+  inert and the tap feels dropped. The zone lights up and swells on the spot,
+  and its neighbours step back, which is also the first half of the zoom: by
+  the time the route commits, the eye is already on that rectangle.
+*/
+.plan { transition: filter var(--t-mid) var(--ease); }
+.plan[data-opening="true"] { filter: saturate(.8); }
+.plan[data-opening="true"] .zone:not([data-opening="true"]) { opacity: .45; }
+.zone { transition: opacity var(--t-mid) var(--ease); }
+.zone[data-opening="true"] polygon.body {
+  fill: var(--accent);
+  stroke: var(--accent-line);
+  stroke-width: 2.4;
+  transform: scale(1.09);
+}
+
+/* A search match pulses a few times, then holds the hot outline. */
+.zone[data-hit="true"] polygon.body,
+.box[data-hit="true"] rect.body { animation: hot-pulse 1.1s ease-in-out 3; }
+
+/* ---------- elevation: the closet filling in ---------- */
+
+.elevation .frame {
+  transform-box: fill-box;
+  transform-origin: 50% 0;
+  animation: box-in var(--t-slow) var(--ease) backwards;
+}
+/* Each board draws itself out from the left, top shelf first. */
+.elevation .board {
+  stroke-dasharray: 1;
+  animation: draw-line var(--t-slow) var(--ease) backwards;
+  animation-delay: calc(80ms + var(--i, 0) * var(--stagger));
+}
+.elevation .shelflabel {
+  animation: fade-up var(--t-mid) var(--ease) backwards;
+  animation-delay: calc(60ms + var(--i, 0) * var(--stagger));
+}
+.elevation .dim, .elevation .dimtext {
+  animation: fade-in var(--t-slow) var(--ease) backwards;
+  animation-delay: var(--t-mid);
+}
+
+/*
+  `backwards`, not `both`. A finished animation with `both` keeps applying its
+  last keyframe, and the animation origin outranks ordinary declarations, so
+  `both` here would pin every box at opacity 1 and the dimming below would
+  never show. `backwards` only covers the delay before the box arrives.
+*/
+.box {
+  animation: box-in var(--t-slow) var(--ease) backwards;
+  animation-delay: calc(140ms + var(--i, 0) * var(--stagger));
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+}
+/*
+  The entrance owns `transform` on .box, so the hover and open lift has to live
+  on an inner group. Two elements, two transforms, no fighting.
+*/
+.box .shift {
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+  transition: transform var(--t-mid) var(--ease);
+}
+.box:hover .shift { transform: translateY(var(--box-lift)); }
+.box[data-open="true"] .shift { transform: translateY(var(--box-lift)); }
+.box rect.body { transition: fill var(--t-fast) ease, stroke var(--t-fast) ease, filter var(--t-mid) var(--ease); }
+
+/* The rest of the shelf steps back so the open box is the only thing lit. */
+.elevation[data-open="true"] .box:not([data-open="true"]) { opacity: .45; }
+.box { transition: opacity var(--t-mid) var(--ease); }
+
+/* ---------- elevation: a box opening ---------- */
+
+/*
+  The lid is the band across the top of the box. It hinges on its own top edge:
+  tipping back reads as foreshortening, so it squashes vertically and lifts as
+  it rotates. Three numbers, all skin tokens, and the reverse plays on close.
+*/
+.box .lid {
+  transform-box: fill-box;
+  transform-origin: 50% 0;
+  transition: transform var(--t-mid) var(--ease), opacity var(--t-mid) var(--ease);
+}
+.box[data-open="true"] .lid {
+  transform: translateY(var(--lid-lift)) scaleY(var(--lid-squash)) rotate(var(--lid-tilt));
+}
+
+/* The cavity under the lid. Hidden until the lid is on its way. */
+.box .interior {
+  fill: var(--ink);
+  opacity: 0;
+  transform-box: fill-box;
+  transform-origin: 50% 0;
+  transition: opacity var(--t-fast) ease, transform var(--t-mid) var(--ease);
+  transform: scaleY(.6);
+}
+.box[data-open="true"] .interior { opacity: .14; transform: none; transition-delay: 60ms; }
+
+/* Items rise out of the box in the order the layout numbered them. */
+.chip {
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+  animation: chip-rise var(--t-mid) var(--ease) backwards;
+  animation-delay: calc(130ms + var(--i, 0) * var(--stagger-item));
+}
+.chip rect {
+  fill: var(--chip-fill);
+  stroke: var(--chip-stroke);
+  stroke-width: .8;
+  rx: var(--radius-sm);
+}
+.chip text {
+  font-family: var(--label);
+  font-size: 10px;
+  font-weight: var(--label-weight);
+  fill: var(--chip-ink);
+}
+.chip[data-pending="true"] rect { animation: skeleton 1.1s ease-in-out infinite; }
+.chip.overflow rect { fill: none; stroke-dasharray: 3 3; }
+.chip.overflow text { fill: var(--muted); }
+
+/*
+  The label starts in the middle of a closed box and gets out of the way when
+  the box opens. The distance differs per box, so it arrives as --title-shift.
+*/
+.box .boxtitle, .box .boxmeta, .box .plate, .box .knob {
+  transition: transform var(--t-mid) var(--ease), opacity var(--t-fast) ease;
+}
+.box[data-open="true"] .boxtitle { transform: translateY(var(--title-shift, 0)); }
+/* The count is what the chips now show, and the plate would sit over them. */
+.box[data-open="true"] .boxmeta,
+.box[data-open="true"] .plate,
+.box[data-open="true"] .knob { opacity: 0; }
+
+/* ---------- the item panel ---------- */
+
+.panel-in { animation: sheet-up var(--t-mid) var(--ease) backwards; }
+.panel-out { animation: sheet-down var(--t-fast) var(--ease-in) both; }
+@media (min-width: 1024px) {
+  /* On the right rail it comes in from the side, not up from the bottom. */
+  .panel-in { animation-name: fade-in; }
+  .panel-out { animation-name: fade-in; animation-direction: reverse; }
+}
+
+.panel-row {
+  animation: row-in var(--t-mid) var(--ease) backwards;
+  animation-delay: calc(var(--i, 0) * var(--stagger-item));
+  overflow: hidden;
+}
+/* An item that was just typed in flashes once so the eye catches where it went. */
+.panel-row[data-fresh="true"] { animation: just-added var(--t-slow) var(--ease) backwards; }
+/* Declared last: a row that is leaving collapses whatever else it was doing. */
+.panel-row[data-leaving="true"] {
+  animation: row-out var(--t-fast) var(--ease-in) both;
+  animation-delay: 0ms;
+}
+
+/* ---------- search ---------- */
+
+.search-pop {
+  transform-origin: top center;
+  animation: pop-down var(--t-fast) var(--ease) backwards;
+}
+.search-hit {
+  animation: fade-up var(--t-fast) var(--ease) backwards;
+  animation-delay: calc(var(--i, 0) * 22ms);
+  transition: background-color var(--t-fast) ease;
+}
+
+/* ---------- zooming into a closet ---------- */
+
+/*
+  Tapping a closet grows that closet's rectangle on the floor plan into the
+  whole straight-on view, and the browser does the growing.
+
+  React pairs the invisible overlay PlanCanvas leaves on the tapped zone with
+  the <ZoneZoom> around the elevation, because both carry the name zone-<id>,
+  and hands the browser those two rectangles. The overlay paints nothing, so
+  what the eye follows is the elevation itself scaling up out of the spot on
+  the plan where that closet is. Both ends are tagged share="zone-zoom", which
+  is where the class in these selectors comes from.
+*/
+::view-transition-group(.zone-zoom) {
+  animation-duration: var(--t-slow);
+  animation-timing-function: var(--ease);
+}
+/* Blur covers the pixel stretching while two unlike rectangles cross. */
+::view-transition-image-pair(.zone-zoom) { animation-name: zoom-blur; }
+@keyframes zoom-blur {
+  40% { filter: blur(4px); }
+}
+::view-transition-old(.zone-zoom) { animation: var(--t-mid) var(--ease-in) both fade-out; }
+::view-transition-new(.zone-zoom) { animation: var(--t-slow) var(--ease) both fade-in; }
+@keyframes fade-out {
+  to { opacity: 0; }
+}
+
+/*
+  The app bar is the fixed point the content moves against. A bar that slid
+  with the page would take away the one thing telling the eye that the content
+  moved rather than the whole window.
+*/
+::view-transition-group(app-bar) { animation: none; z-index: 100; }
+::view-transition-old(app-bar) { display: none; }
+::view-transition-new(app-bar) { animation: none; }
+
+/*
+  The elevation also moves in a little on its own, which covers the cases the
+  zoom does not: arriving from a search result, a cold load, or a browser
+  without view transitions. The frame, the boards and the boxes then draw
+  themselves on top of this.
+*/
+.zone-arrive { animation: move-in var(--t-slow) var(--ease) backwards; }
+@keyframes move-in {
+  from { opacity: 0; transform: scale(.965); }
+  to   { opacity: 1; transform: none; }
+}
+}
+
+/*
+  Section 9.4 again. Everything above is decoration; none of it is the only
+  signal for anything, so taking all of it away leaves the app fully usable.
+*/
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: .01ms !important; animation-iteration-count: 1 !important;
     transition-duration: .01ms !important; scroll-behavior: auto !important;
+  }
+  /*
+    View transition pseudo elements are not descendants of anything, so the
+    rule above does not reach them. Zeroed out, the browser swaps instantly,
+    which is what it does without view transitions at all.
+  */
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation-duration: .01ms !important; animation-delay: 0ms !important;
   }
 }

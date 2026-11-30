@@ -72,6 +72,21 @@ describe('layoutElevation (section 6)', () => {
     expect(b.x - (a.x + a.w)).toBeGreaterThan(l.contentW / 4)
   })
 
+  it('numbers the boxes top shelf first, left to right, for the entrance', () => {
+    const l = layoutElevation(zone([
+      shelf({ id: 'bottom', name: 'Floor', row_index: 1, containers: [
+        container({ id: 'c', col_start: 6, col_span: 6 }),
+        container({ id: 'b', col_start: 0, col_span: 6 }),
+      ]}),
+      shelf({ id: 'top', name: 'Top shelf', row_index: 0, containers: [
+        container({ id: 'a', col_start: 0, col_span: 12 }),
+      ]}),
+    ]))
+    expect(l.shelves.map((s) => s.order)).toEqual([0, 1])
+    expect(l.shelves.flatMap((s) => s.containers).map((c) => [c.id, c.order]))
+      .toEqual([['a', 0], ['b', 1], ['c', 2]])
+  })
+
   it('honours a non default grid_cols', () => {
     const z = { ...zone([shelf({ containers: [container({ col_start: 0, col_span: 1 })] })]), grid_cols: 4 }
     const c = layoutElevation(z).shelves[0].containers[0]

@@ -1,9 +1,11 @@
 'use client'
 
-import { useMemo, useState } from 'react'
+import { startTransition, useMemo, useState, type CSSProperties } from 'react'
+import { flushSync } from 'react-dom'
 import Link from 'next/link'
 import { PlanCanvas } from '@/components/plan/PlanCanvas'
 import { ElevationCanvas } from '@/components/elevation/ElevationCanvas'
+import { ZoneZoom } from '@/components/elevation/ZoneZoom'
 import { SKINS, type SkinId } from '@/lib/theme/tags'
 import {
   DEMO_ZONES, DEMO_ITEMS, DEMO_PLAN_ZONES, DEMO_INDEX, DEMO_TOTAL_ITEMS,
@@ -16,10 +18,16 @@ import {
  * Deliberately the real PlanCanvas and ElevationCanvas rather than screenshots,
  * so what a visitor pokes at is genuinely the app. Edits live in React state and
  * disappear on reload, which the banner says plainly.
+ *
+ * Opening a zone is a two step update here, see openZone below. In the real app
+ * the same thing is a route navigation, which already is a React Transition;
+ * the demo has to ask for one, or the closet does not zoom open.
  */
 export function DemoApp() {
   const [skin, setSkin] = useState<SkinId>('a')
   const [zoneId, setZoneId] = useState<string | null>(null)
+  /** The zone whose rectangle the elevation is about to grow out of. */
+  const [opening, setOpening] = useState<string | null>(null)
   const [containerId, setContainerId] = useState<string | null>(null)
   const [items, setItems] = useState<Record<string, DemoItem[]>>(DEMO_ITEMS)
   const [query, setQuery] = useState('')
@@ -67,10 +75,34 @@ export function DemoApp() {
 
   const total = Object.values(items).reduce((n, list) => n + list.length, 0)
 
+  /*
+    Two updates, and they have to happen in this order.
+
+    First, synchronously, put the overlay for this zone on the plan. That is
+    the small rectangle the browser will grow from, and it has to be on the
+    page before the transition takes its "before" picture — flushSync is what
+    guarantees that rather than React batching both updates into one commit.
+
+    Then, in a Transition, swap in the zone and take the overlay away again.
+    React pairs the overlay it finds leaving with the elevation it finds
+    arriving, because they carry the same name, and hands the browser the two
+    rectangles to animate between. Clearing `opening` here is not tidying up:
+    a view transition name belongs to one live element at a time, so leaving
+    the overlay mounted would collide with the elevation and cancel the
+    animation.
+  */
+  function openZone(id: string, container: string | null) {
+    flushSync(() => setOpening(id))
+    startTransition(() => {
+      setZoneId(id)
+      setContainerId(container)
+      setOpening(null)
+    })
+  }
+
   function openHit(h: (typeof DEMO_INDEX)[number]) {
-    setZoneId(h.zoneId)
-    setContainerId(h.containerId)
     setQuery('')
+    openZone(h.zoneId, h.containerId)
   }
 
   return (
@@ -100,19 +132,20 @@ export function DemoApp() {
           />
           {hits && (
             <div
-              className="surface absolute left-0 right-0 top-[calc(100%+6px)] z-40 max-h-72 overflow-auto"
+              className="surface search-pop absolute left-0 right-0 top-[calc(100%+6px)] z-40 max-h-72 overflow-auto"
               style={{ boxShadow: 'var(--shadow)' }}
               role="listbox"
             >
               {hits.length === 0 && (
                 <p className="muted p-3 text-sm">No match. Try a category like camping or docs.</p>
               )}
-              {hits.map((h) => (
+              {hits.map((h, i) => (
                 <button
                   key={h.item.id}
                   role="option"
                   aria-selected={false}
-                  className="rule block w-full border-0 p-2.5 text-left text-sm last:border-b-0"
+                  className="search-hit rule block w-full border-0 p-2.5 text-left text-sm last:border-b-0"
+                  style={{ '--i': i } as CSSProperties}
                   onClick={() => openHit(h)}
                 >
                   {h.item.name}
@@ -138,7 +171,8 @@ export function DemoApp() {
               zones={planZones}
               selectedZoneId={zoneId}
               highlightedIds={highlighted}
-              onSelect={(id) => { setZoneId(id); setContainerId(null) }}
+              openingZoneId={opening}
+              onSelect={(id) => openZone(id, null)}
             />
             <p className="mono muted mt-2 text-[10px]">
               {planZones.length} storage areas, {total} items
@@ -151,23 +185,32 @@ export function DemoApp() {
               <>
                 <p className="eyebrow mb-1">{zoneWithCounts.room_label} / straight on view</p>
                 <h2 className="zonename mb-2">{zoneWithCounts.name}</h2>
-                <ElevationCanvas
-                  zone={zoneWithCounts}
-                  selectedContainerId={containerId}
-                  highlightedIds={highlighted}
-                  onSelect={setContainerId}
-                />
+                <ZoneZoom zoneId={zoneWithCounts.id}>
+                  <div className="zone-arrive" key={zoneWithCounts.id}>
+                    <ElevationCanvas
+                      zone={zoneWithCounts}
+                      selectedContainerId={containerId}
+                      highlightedIds={highlighted}
+                      openItems={containerId ? items[containerId] ?? [] : []}
+                      onSelect={setContainerId}
+                    />
+                  </div>
+                </ZoneZoom>
 
                 {selected && (
-                  <aside className="surface mt-3 p-4">
+                  <aside className="surface panel-in mt-3 p-4" key={selected.container.id}>
                     <h3 className="zonename">{selected.container.label}</h3>
                     <p className="mono muted mt-0.5 text-xs">
                       {zoneWithCounts.name} / {selected.shelfName}
                     </p>
 
                     <ul className="mt-3 list-none p-0">
-                      {(items[selected.container.id] ?? []).map((item) => (
-                        <li key={item.id} className="rule flex items-center justify-between gap-3 py-2 last:border-b-0">
+                      {(items[selected.container.id] ?? []).map((item, i) => (
+                        <li
+                          key={item.id}
+                          className="panel-row rule flex items-center justify-between gap-3 py-2 last:border-b-0"
+                          style={{ '--i': i } as CSSProperties}
+                        >
                           <span className="text-sm">{item.name}</span>
                           <button
                             className="muted text-xs underline underline-offset-2"
@@ -223,7 +266,7 @@ export function DemoApp() {
                 )}
               </>
             ) : (
-              <div className="surface flex h-full min-h-48 flex-col items-center justify-center p-8 text-center">
+              <div className="surface enter-fade flex h-full min-h-48 flex-col items-center justify-center p-8 text-center">
                 <p className="muted text-sm">
                   Pick a storage area on the plan and it appears here, drawn from the data.
                 </p>

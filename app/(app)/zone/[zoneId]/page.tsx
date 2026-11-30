@@ -25,13 +25,13 @@ export default async function ZonePage({ params, searchParams }: Props) {
 
   return (
     <>
-      <nav className="mono muted mb-3 text-[11px]" aria-label="Breadcrumb">
+      <nav className="mono muted enter-fade mb-3 text-[11px]" aria-label="Breadcrumb">
         <Link href="/plan" className="no-underline" style={{ color: 'var(--muted)' }}>Home</Link>
         <span aria-hidden="true"> / </span>
         <span style={{ color: 'var(--ink)' }}>{zone.name}</span>
       </nav>
 
-      <div className="mb-3">
+      <div className="enter-up mb-3">
         <p className="eyebrow">{zone.room_label ?? 'Storage'} / straight on view</p>
         <h1 className="zonename">{zone.name}</h1>
       </div>

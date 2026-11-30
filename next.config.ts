@@ -13,6 +13,21 @@ const nextConfig: NextConfig = {
     deployment bundle, which the dynamic import alone does not guarantee.
   */
   serverExternalPackages: ['pdfjs-dist'],
+
+  experimental: {
+    /*
+      Turns on Next's integration with React's <ViewTransition>, which is what
+      lets the tapped closet on the floor plan grow into the elevation view
+      across a route change. See components/elevation/ZoneZoom.tsx for the
+      pairing and the "zooming into a closet" section of globals.css for the
+      animation itself.
+
+      Still flagged experimental in Next 16. Where the flag or the browser
+      support is missing the navigation is just an instant swap, so nothing
+      depends on it.
+    */
+    viewTransition: true,
+  },
 }
 
 export default nextConfig
