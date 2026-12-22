@@ -88,10 +88,11 @@ export function pgliteSyncStore(db: PGlite): SyncStore {
     },
 
     async applyInbound(write: InboundWrite) {
-      await db.query(
-        `select apply_inbound_item($1,$2,$3::jsonb,$4)`,
+      const res = await db.query<{ id: string }>(
+        `select apply_inbound_item($1,$2,$3::jsonb,$4) as id`,
         [write.itemId ?? null, write.householdId, JSON.stringify(write.values), write.insert ?? false] as never[],
       )
+      return res.rows[0].id
     },
 
     async recordConflict(householdId, itemId, app, notion) {

@@ -126,6 +126,30 @@ it('2. Notion create pulls once, no push is enqueued', async () => {
   expect(containerPushes).toBe(1)
 })
 
+it('2b. a row created in Notion stays one item when the page is pulled again', async () => {
+  const page = await notion.createPage({
+    dataSourceId: ITEMS_DS,
+    body: {
+      properties: itemToNotionProperties(
+        { name: 'Tent pegs', quantity: 1, category: null, tags: [], notes: null,
+          location_page_id: null, archived: false },
+        { appId: '', lastSynced: notion.now(), syncStatus: 'Pending' }),
+    },
+  })
+  notion.humanEdit(page.id, { 'App ID': { rich_text: [] } })
+  expect(await pullPage(pullDeps(), await notion.retrievePage(page.id))).toBe('created')
+
+  // The page still has no App ID. Edit it again in Notion, so the timestamp
+  // check doesn't drop the second pull, and pull it the way a webhook or the
+  // nightly reconcile would. It must update the same item, not make a copy.
+  notion.humanEdit(page.id, { Quantity: { number: 5 } })
+  expect(await pullPage(pullDeps(), await notion.retrievePage(page.id))).toBe('applied')
+
+  const rows = await db.query<{ quantity: number }>(
+    `select quantity from items where name = 'Tent pegs'`)
+  expect(rows.rows).toEqual([{ quantity: 5 }])
+})
+
 // ---------------------------------------------------------------- case 3
 it('3. app edit then webhook echo: the echo is dropped by hash', async () => {
   await db.query(`insert into items (household_id, container_id, name) values ($1,$2,'Headlamps')`,
