@@ -13,11 +13,12 @@ import { DragGhost } from '@/components/items/DragGhost'
 import { useItemDrag } from '@/components/items/useItemDrag'
 import { supabaseBrowser } from '@/lib/db/browser'
 import { DB_SCHEMA } from '@/lib/db/constants'
-import type { ZoneWithLayout } from '@/lib/types'
+import type { MoveTarget, ZoneWithLayout } from '@/lib/types'
 
 type Props = {
   zone: ZoneWithLayout
-  containers: { id: string; label: string; shelfName: string }[]
+  /** Every box in the house, this zone's included. */
+  moveTargets: MoveTarget[]
   initialSelectedId: string | null
   initialItems: PanelItem[]
 }
@@ -25,7 +26,7 @@ type Props = {
 /** Long enough for the panel to slide out before it is taken off the page. */
 const PANEL_EXIT_MS = 160
 
-export function ZoneView({ zone, containers, initialSelectedId, initialItems }: Props) {
+export function ZoneView({ zone, moveTargets, initialSelectedId, initialItems }: Props) {
   const router = useRouter()
   const pathname = usePathname()
   const search = useSearchParams()
@@ -81,16 +82,19 @@ export function ZoneView({ zone, containers, initialSelectedId, initialItems }: 
   /**
    * Fetches a container's items. A quiet load (a refresh of the container
    * already open) keeps the current list on screen until the new one arrives,
-   * instead of blanking it.
+   * instead of blanking it. An answer for a container that is no longer the
+   * open one is dropped.
    */
+  const wanted = useRef(initialSelectedId)
   const loadItems = useCallback(async (containerId: string, quiet = false) => {
     if (!quiet) setLoading(true)
     const { data } = await supabaseBrowser()
       .from('items')
-      .select('id, name, quantity, category, tags')
+      .select('id, name, quantity, category, tags, notes')
       .eq('container_id', containerId)
       .is('deleted_at', null)
       .order('created_at')
+    if (wanted.current !== containerId) return
     setItems((data ?? []) as PanelItem[])
     setLoading(false)
   }, [])
@@ -108,6 +112,7 @@ export function ZoneView({ zone, containers, initialSelectedId, initialItems }: 
   function select(containerId: string) {
     setClosing(null)
     setSelectedId(containerId)
+    wanted.current = containerId
     void loadItems(containerId)
     // Keep the URL shareable and back-button friendly.
     const next = new URLSearchParams(search.toString())
@@ -118,6 +123,7 @@ export function ZoneView({ zone, containers, initialSelectedId, initialItems }: 
   function close() {
     setClosing(selectedId)
     setSelectedId(null)
+    wanted.current = null
     const next = new URLSearchParams(search.toString())
     next.delete('container')
     router.replace(next.size ? `${pathname}?${next}` : pathname, { scroll: false })
@@ -190,13 +196,15 @@ export function ZoneView({ zone, containers, initialSelectedId, initialItems }: 
             key={selected.container.id}
             containerId={selected.container.id}
             containerLabel={selected.container.label}
+            zoneId={zone.id}
             zoneName={zone.name}
             shelfName={selected.shelfName}
             items={loading ? [] : items}
-            moveTargets={containers.filter((c) => c.id !== selected.container.id)}
+            moveTargets={moveTargets.filter((t) => t.id !== selected.container.id)}
             onClose={close}
             drag={drag}
             onMove={applyMove}
+            onChanged={() => void loadItems(selected.container.id, true)}
           />
         </div>
       )}

@@ -88,6 +88,15 @@ export const ItemSchema = z.object({
 })
 export type Item = z.infer<typeof ItemSchema>
 
+/** A box an item can be moved to, with the names that say where it is. */
+export type MoveTarget = {
+  id: string
+  label: string
+  shelfName: string
+  zoneId: string
+  zoneName: string
+}
+
 /**
  * A zone with its sides, shelves and containers.
  *

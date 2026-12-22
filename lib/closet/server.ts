@@ -89,25 +89,35 @@ export async function applyTemplate(
 }
 
 
-/** Live items in the containers on one shelf, or on every shelf of one side. */
-export async function itemsOn(supabase: Supabase, where: { sideId: string } | { shelfId: string }): Promise<number> {
-  let shelfIds: string[]
-  if ('shelfId' in where) {
-    shelfIds = [where.shelfId]
-  } else {
-    const { data } = await supabase.from('shelves').select('id').eq('side_id', where.sideId)
-    shelfIds = (data ?? []).map((s) => s.id as string)
-  }
-  if (shelfIds.length === 0) return 0
+/**
+ * Refuses a delete while items are stored in what is about to go.
+ *
+ * Deleting a shelf, a wall or a whole storage area deletes its containers too.
+ * The items are not deleted: the database clears their container, which leaves
+ * them with no location. Returns null when it is fine to go ahead.
+ *
+ * A read that fails also refuses. Treating it as "no items" would let the
+ * delete through exactly when we could not check.
+ */
+export async function refuseIfItems(
+  supabase: Supabase,
+  where: { zoneId: string } | { sideId: string } | { shelfId: string },
+  place: string,
+): Promise<{ ok: false; error: string } | null> {
+  const [column, id] =
+    'zoneId' in where ? ['containers.shelves.zone_id', where.zoneId]
+      : 'sideId' in where ? ['containers.shelves.side_id', where.sideId]
+        : ['containers.shelf_id', where.shelfId]
 
-  const { data: containers } = await supabase.from('containers').select('id').in('shelf_id', shelfIds)
-  const containerIds = (containers ?? []).map((c) => c.id as string)
-  if (containerIds.length === 0) return 0
-
-  const { count } = await supabase.from('items')
-    .select('id', { count: 'exact', head: true })
-    .in('container_id', containerIds)
+  const { count, error } = await supabase.from('items')
+    .select('id, containers!inner ( shelf_id, shelves!inner ( zone_id, side_id ) )', { count: 'exact', head: true })
+    .eq(column, id)
     .is('deleted_at', null)
-  return count ?? 0
+
+  if (error || count === null) {
+    return fail(`Could not check for items ${place}, so nothing was deleted. Try again.`)
+  }
+  if (count === 0) return null
+  return fail(`Move the ${count} ${count === 1 ? 'item' : 'items'} ${place} out first.`)
 }
 

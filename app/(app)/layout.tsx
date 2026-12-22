@@ -1,10 +1,15 @@
 import { redirect } from 'next/navigation'
 import { cookies } from 'next/headers'
+import Link from 'next/link'
 import { AppBar } from '@/components/chrome/AppBar'
+import { SignOutButton } from '@/components/chrome/SignOutButton'
 import { SkinSwitcher } from '@/components/chrome/SkinSwitcher'
 import { currentHousehold } from '@/lib/db/server'
 import { syncHealth } from '@/lib/queries'
 import type { SkinId } from '@/lib/theme/tags'
+
+/** The footer's buttons are smaller than the ones people use all the time. */
+const FOOTER_BUTTON = { minHeight: 32, padding: '4px 10px', fontSize: 12 }
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const household = await currentHousehold()
@@ -27,6 +32,10 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         style={{ borderTop: 'var(--rule)' }}
       >
         <SkinSwitcher current={skin} />
+        <div className="flex flex-wrap items-center gap-2 sm:ml-auto">
+          <Link href="/settings" className="btn no-underline" style={FOOTER_BUTTON}>Settings</Link>
+          <SignOutButton style={FOOTER_BUTTON} />
+        </div>
       </footer>
     </div>
   )

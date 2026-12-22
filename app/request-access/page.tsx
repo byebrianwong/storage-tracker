@@ -1,6 +1,7 @@
 import Link from 'next/link'
 import { currentHousehold } from '@/lib/db/server'
 import { redirect } from 'next/navigation'
+import { SignOutButton } from '@/components/chrome/SignOutButton'
 import { RequestForm } from './RequestForm'
 
 /**
@@ -32,6 +33,13 @@ export default async function RequestAccessPage() {
           </p>
 
           <RequestForm defaultEmail={email} />
+
+          {email && (
+            <div className="mt-5 flex flex-wrap items-center justify-between gap-3 pt-4" style={{ borderTop: 'var(--rule)' }}>
+              <p className="muted text-sm">Meant to use a different email?</p>
+              <SignOutButton />
+            </div>
+          )}
         </div>
 
         <p className="muted mt-4 text-center text-sm">

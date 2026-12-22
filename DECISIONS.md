@@ -451,3 +451,22 @@ the new name the next time that container is pushed.
 
 Deleting a shelf or a wall is now refused while items are stored on it. Before,
 deleting a shelf removed its containers and left their items with no location.
+
+Deleting a whole storage area is refused in the same way. All three go through
+`refuseIfItems()`, which also refuses when the check itself fails. Items that
+already lost their box are listed at `/unplaced`, linked from the plan and from
+search, where each one can be put in a box.
+
+### Removing an item goes through a database function
+
+Removing an item sets `deleted_at`. The app used to do that with a plain update,
+and Postgres refused it for every signed-in user. The select policy on `items`
+hides rows with `deleted_at` set, and Postgres checks an updated row against the
+select policy too, so no row could be moved into a state the policy hides. The
+tests missed it because they made that change as a superuser, which skips row
+level security.
+
+`set_item_deleted()` does the update instead, after checking that the item is in
+the caller's household. The other option was to let the policy show removed items
+and filter them out in each query. We kept the policy, because then a query that
+forgets the filter still cannot show a removed item.

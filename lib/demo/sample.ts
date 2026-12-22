@@ -1,4 +1,4 @@
-import type { PlanDrawing, Point, Wall, ZoneWithLayout } from '@/lib/types'
+import type { Item, PlanDrawing, Point, Wall, ZoneWithLayout } from '@/lib/types'
 import type { PlanZone } from '@/components/plan/PlanCanvas'
 import { planFrame } from '@/lib/plan/drawing'
 
@@ -10,7 +10,7 @@ import { planFrame } from '@/lib/plan/drawing'
  * for them.
  */
 
-export type DemoItem = { id: string; name: string; quantity: number }
+export type DemoItem = Pick<Item, 'id' | 'name' | 'quantity'> & Partial<Pick<Item, 'category' | 'tags' | 'notes'>>
 
 type ShelfSpec = { name: string; boxes: { label: string; tag: string; span: number; items: string[] }[] }
 

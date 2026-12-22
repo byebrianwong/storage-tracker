@@ -1,6 +1,7 @@
 import 'server-only'
 import { supabaseServer } from '@/lib/db/server'
-import { PolygonSchema, type PlanDrawing, type ZoneWithLayout } from '@/lib/types'
+import { PolygonSchema, type MoveTarget, type PlanDrawing, type ZoneWithLayout } from '@/lib/types'
+import { moveTargetsOf, type TargetZone } from '@/lib/closet/sides'
 import type { PlanZone } from '@/components/plan/PlanCanvas'
 import { PLANS_BUCKET } from '@/lib/db/constants'
 import { parseDrawing, planFrame, type PlanFrame } from '@/lib/plan/drawing'
@@ -162,11 +163,53 @@ export async function itemsInContainer(containerId: string) {
   const supabase = await supabaseServer()
   const { data } = await supabase
     .from('items')
-    .select('id, name, quantity, category, tags')
+    .select('id, name, quantity, category, tags, notes')
     .eq('container_id', containerId)
     .is('deleted_at', null)
     .order('created_at')
   return data ?? []
+}
+
+/** Every box in the household, in plan order, as a place to move an item to. */
+export async function moveTargets(): Promise<MoveTarget[]> {
+  const supabase = await supabaseServer()
+  const { data, error } = await supabase
+    .from('zones')
+    .select(`
+      id, name,
+      sides:zone_sides ( id, name, position ),
+      shelves ( name, side_id, row_index, containers ( id, label, col_start ) )
+    `)
+    .order('sort_order')
+    .order('name')
+
+  if (error) throw error
+  return moveTargetsOf((data ?? []) as TargetZone[])
+}
+
+/** Live items that are not in any box. Shown at /unplaced. */
+export async function unplacedItems(householdId: string) {
+  const supabase = await supabaseServer()
+  const { data, error } = await supabase
+    .from('items')
+    .select('id, name, quantity, category, tags, notes')
+    .eq('household_id', householdId)
+    .is('container_id', null)
+    .is('deleted_at', null)
+    .order('name')
+  if (error) throw error
+  return data ?? []
+}
+
+export async function unplacedCount(householdId: string): Promise<number> {
+  const supabase = await supabaseServer()
+  const { count } = await supabase
+    .from('items')
+    .select('id', { count: 'exact', head: true })
+    .eq('household_id', householdId)
+    .is('container_id', null)
+    .is('deleted_at', null)
+  return count ?? 0
 }
 
 /**

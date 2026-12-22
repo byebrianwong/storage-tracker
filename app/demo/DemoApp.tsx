@@ -13,11 +13,13 @@ import { ItemIcon } from '@/components/items/ItemIcon'
 import { ItemActionsProvider, type ItemActions } from '@/components/items/actions'
 import { useItemDrag } from '@/components/items/useItemDrag'
 import { SKINS, type SkinId } from '@/lib/theme/tags'
-import { orderedSides, shelfDisplayName, sideOfContainer, sideView } from '@/lib/closet/sides'
+import { moveTargetsOf, orderedSides, shelfDisplayName, sideOfContainer, sideView } from '@/lib/closet/sides'
 import {
   DEMO_ZONES, DEMO_ITEMS, DEMO_PLAN_ZONES, DEMO_INDEX, DEMO_TOTAL_ITEMS,
   DEMO_DRAWING, DEMO_FRAME, type DemoItem,
 } from '@/lib/demo/sample'
+
+const DEMO_MOVE_TARGETS = moveTargetsOf(DEMO_ZONES)
 
 /**
  * The whole app, running on fixed sample data with no database and no account.
@@ -43,7 +45,7 @@ export function DemoApp() {
 
   /*
     The panel's writes, done to local state instead of the database. The panel
-    is the same component the app uses; only these four functions differ.
+    is the same component the app uses; only these five functions differ.
   */
   const demoActions = useMemo<ItemActions>(() => {
     const ok = <T,>(data: T) => Promise.resolve({ ok: true as const, data })
@@ -77,6 +79,13 @@ export function DemoApp() {
           const { rest, found } = pluck(prev, id)
           return found ? { ...rest, [containerId]: [...(rest[containerId] ?? []), found] } : prev
         })
+        return ok(undefined)
+      },
+      updateItem(input) {
+        const { id, ...details } = input as { id: string } & Omit<DemoItem, 'id'>
+        setItems((prev) => Object.fromEntries(Object.entries(prev).map(([cid, list]) => [
+          cid, list.map((i) => (i.id === id ? { ...i, ...details } : i)),
+        ])))
         return ok(undefined)
       },
       moveContents(input) {
@@ -318,12 +327,11 @@ export function DemoApp() {
                         ref={panel}
                         containerId={selected.container.id}
                         containerLabel={selected.container.label}
+                        zoneId={zoneWithCounts.id}
                         zoneName={zoneWithCounts.name}
                         shelfName={selected.shelfName}
                         items={items[selected.container.id] ?? []}
-                        moveTargets={zoneWithCounts.shelves.flatMap((s) => s.containers
-                          .filter((c) => c.id !== selected.container.id)
-                          .map((c) => ({ id: c.id, label: c.label, shelfName: shelfDisplayName(zoneWithCounts, s) })))}
+                        moveTargets={DEMO_MOVE_TARGETS.filter((t) => t.id !== selected.container.id)}
                         onClose={() => setContainerId(null)}
                         drag={drag}
                       />

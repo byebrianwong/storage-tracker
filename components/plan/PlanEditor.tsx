@@ -895,7 +895,7 @@ export function PlanEditor({ floorId, planUrl, frame, drawing: initialDrawing, z
 
   function removeZone(zone: EditorZone) {
     const confirmed = window.confirm(
-      `Delete ${zone.name}? Its shelves, containers and the items in them go too.`,
+      `Delete ${zone.name}? Its shelves and containers go too. If it still has items in it, you will be asked to move them first.`,
     )
     if (!confirmed) return
     setError(null)
