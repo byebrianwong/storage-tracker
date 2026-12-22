@@ -5,7 +5,7 @@ import { z } from 'zod'
 import { supabaseServer, currentHouseholdId } from '@/lib/db/server'
 import { LabelAnchorSchema } from '@/lib/types'
 import { CLOSET_TEMPLATE_IDS } from '@/lib/closet/sides'
-import { applyTemplate } from '@/lib/closet/server'
+import { applyTemplate, refuseIfItems } from '@/lib/closet/server'
 import type { ActionResult } from '@/app/actions/items'
 
 /**
@@ -168,14 +168,17 @@ export async function updateZoneMeta(input: unknown): Promise<ActionResult> {
  * Hard delete, unlike items.
  *
  * A zone is layout, not inventory: it carries no Notion link and nothing
- * outside the plan references it. Its shelves, containers and items cascade,
- * so the editor has to warn before calling this when the zone is not empty.
+ * outside the plan references it. Its shelves and containers are deleted with
+ * it. Its items are not, so this is refused while any are stored in it.
  */
 export async function deleteZone(input: unknown): Promise<ActionResult> {
   const parsed = z.object({ id: z.uuid() }).safeParse(input)
   if (!parsed.success) return { ok: false, error: 'Invalid zone' }
 
   const supabase = await supabaseServer()
+  const refused = await refuseIfItems(supabase, { zoneId: parsed.data.id }, 'in this storage area')
+  if (refused) return refused
+
   const { error } = await supabase.from('zones').delete().eq('id', parsed.data.id)
   if (error) return { ok: false, error: error.message }
 

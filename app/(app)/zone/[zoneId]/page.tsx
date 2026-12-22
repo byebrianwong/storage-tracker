@@ -1,8 +1,7 @@
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
-import { zoneWithLayout, itemsInContainer } from '@/lib/queries'
+import { zoneWithLayout, itemsInContainer, moveTargets } from '@/lib/queries'
 import { ZoneView } from './ZoneView'
-import { shelfDisplayName } from '@/lib/closet/sides'
 
 type Props = {
   params: Promise<{ zoneId: string }>
@@ -16,14 +15,16 @@ export default async function ZonePage({ params, searchParams }: Props) {
   const zone = await zoneWithLayout(zoneId)
   if (!zone) notFound()
 
-  const all = zone.shelves.flatMap((s) =>
-    s.containers.map((c) => ({ ...c, shelfName: shelfDisplayName(zone, s) })))
+  const all = zone.shelves.flatMap((s) => s.containers)
   // Deep link from search, section 8: open with this container already selected.
   const selectedId = container && all.some((c) => c.id === container)
     ? container
     : null
 
-  const items = selectedId ? await itemsInContainer(selectedId) : []
+  const [items, targets] = await Promise.all([
+    selectedId ? itemsInContainer(selectedId) : [],
+    moveTargets(),
+  ])
 
   return (
     <>
@@ -45,7 +46,7 @@ export default async function ZonePage({ params, searchParams }: Props) {
 
       <ZoneView
         zone={zone}
-        containers={all.map((c) => ({ id: c.id, label: c.label, shelfName: c.shelfName }))}
+        moveTargets={targets}
         initialSelectedId={selectedId}
         initialItems={items}
       />

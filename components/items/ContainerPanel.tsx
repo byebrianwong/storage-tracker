@@ -5,13 +5,15 @@ import {
   type CSSProperties, type Ref,
 } from 'react'
 import { AddItemForm } from './AddItemForm'
+import { ItemEditor, type ItemDetails } from './ItemEditor'
 import { ItemIcon } from './ItemIcon'
+import { MovePicker } from './MovePicker'
 import { useItemActions } from './actions'
 import type { ItemDrag } from './useItemDrag'
-import type { Item } from '@/lib/types'
+import type { Item, MoveTarget } from '@/lib/types'
 
 export type PanelItem = Pick<Item, 'id' | 'name' | 'quantity'>
-  & Partial<Pick<Item, 'category' | 'tags'>>
+  & Partial<Pick<Item, 'category' | 'tags' | 'notes'>>
   & { pending?: boolean }
 
 /** One item changing container, reported so the page can update its counts. */
@@ -27,11 +29,12 @@ type Props = {
   ref?: Ref<ContainerPanelHandle>
   containerId: string
   containerLabel: string
+  zoneId: string
   zoneName: string
   shelfName: string
   items: PanelItem[]
-  /** Every other container in this zone, for the move destination list. */
-  moveTargets: { id: string; label: string; shelfName: string }[]
+  /** Every other container in the house, for the move destination list. */
+  moveTargets: MoveTarget[]
   notionUrl?: string | null
   onClose?: () => void
   /** Makes each row draggable onto a container in the elevation. */
@@ -41,6 +44,8 @@ type Props = {
    * and again in reverse if the server refuses.
    */
   onMove?: (move: ItemMove) => void
+  /** Called once the server has saved an edit or a removal. */
+  onChanged?: () => void
 }
 
 type Notice = { text: string; undo?: () => void }
@@ -67,14 +72,16 @@ function keepLeaving(next: PanelItem[], current: PanelItem[], leaving: ReadonlyS
  * Section 9.2. Bottom sheet on mobile, right rail on desktop, same component.
  */
 export function ContainerPanel({
-  ref, containerId, containerLabel, zoneName, shelfName,
-  items: initial, moveTargets, notionUrl, onClose, drag, onMove,
+  ref, containerId, containerLabel, zoneId, zoneName, shelfName,
+  items: initial, moveTargets, notionUrl, onClose, drag, onMove, onChanged,
 }: Props) {
   const { deleteItem, moveContents, moveItem } = useItemActions()
   const [items, setItems] = useState<PanelItem[]>(initial)
   const [moveOpen, setMoveOpen] = useState(false)
   /** The row whose own Move list is open, if any. */
   const [movingId, setMovingId] = useState<string | null>(null)
+  /** The row whose edit form is open, if any. */
+  const [editingId, setEditingId] = useState<string | null>(null)
   const [notice, setNotice] = useState<Notice | null>(null)
   const [, start] = useTransition()
   /*
@@ -155,12 +162,23 @@ export function ContainerPanel({
         unmarkLeaving([id])
         setItems(snapshot)
         setNotice({ text: res.error })
+        return
       }
+      onChanged?.()
     })
   }
 
+  function applyEdit(id: string, details: ItemDetails) {
+    setItems((prev) => prev.map((i) => (i.id === id ? { ...i, ...details } : i)))
+    setEditingId(null)
+    onChanged?.()
+  }
+
+  /** "Bin A1", or "Bin A1 in Pantry" when that is a different storage area. */
   function labelFor(id: string) {
-    return moveTargets.find((t) => t.id === id)?.label ?? 'that container'
+    const target = moveTargets.find((t) => t.id === id)
+    if (!target) return 'that container'
+    return target.zoneId === zoneId ? target.label : `${target.label} in ${target.zoneName}`
   }
 
   /** Moves one item to another container. Drag, drop and the Move list all end here. */
@@ -229,12 +247,14 @@ export function ContainerPanel({
         setNotice({ text: res.error })
       } else {
         for (const item of snapshot) onMove?.({ item, from: containerId, to })
-        setNotice({ text: `Moved ${res.data.moved} ${res.data.moved === 1 ? 'item' : 'items'}.` })
+        setNotice({ text: `Moved ${res.data.moved} ${res.data.moved === 1 ? 'item' : 'items'} to ${labelFor(to)}.` })
       }
     })
   }
 
   const draggingId = drag?.active?.payload.id ?? null
+  // A drag can only end on a box that is on screen, which means this zone.
+  const canDrop = moveTargets.some((t) => t.zoneId === zoneId)
 
   return (
     <aside
@@ -253,13 +273,13 @@ export function ContainerPanel({
         )}
       </div>
 
-      {drag && items.length > leaving.size && moveTargets.length > 0 && (
+      {drag && items.length > leaving.size && canDrop && (
         <p className="muted mt-2 text-xs">Drag an item onto another box to move it.</p>
       )}
 
       <ul className="mt-2 list-none p-0">
         {items.map((item, i) => {
-          const canDrag = Boolean(drag) && !item.pending && moveTargets.length > 0
+          const canDrag = Boolean(drag) && !item.pending && canDrop && editingId !== item.id
           return (
             <li
               key={item.id}
@@ -279,43 +299,60 @@ export function ContainerPanel({
                 >
                   <ItemIcon item={item} />
                 </span>
-                <span className="min-w-0 flex-1 truncate text-sm">{item.name}</span>
-                <span className="flex shrink-0 items-center gap-3">
-                  <span className="mono muted text-xs">{item.quantity}</span>
-                  {moveTargets.length > 0 && (
+                <span className="min-w-0 flex-1">
+                  <span className="flex items-baseline gap-2">
+                    <span className="min-w-0 flex-1 truncate text-sm">{item.name}</span>
+                    <span className="mono muted shrink-0 text-xs">{item.quantity}</span>
+                  </span>
+                  <span className="flex items-center gap-4">
                     <button
-                      className="muted text-xs underline underline-offset-2"
-                      onClick={() => setMovingId((id) => (id === item.id ? null : item.id))}
+                      className="muted py-1 text-xs underline underline-offset-2"
+                      onClick={() => { setMovingId(null); setEditingId((id) => (id === item.id ? null : item.id)) }}
                       disabled={item.pending}
-                      aria-expanded={movingId === item.id}
-                      aria-label={`Move ${item.name}`}
+                      aria-expanded={editingId === item.id}
+                      aria-label={`Edit ${item.name}`}
                     >
-                      Move
+                      Edit
                     </button>
-                  )}
-                  <button
-                    className="muted text-xs underline underline-offset-2"
-                    onClick={() => remove(item.id)}
-                    disabled={item.pending}
-                    aria-label={`Remove ${item.name}`}
-                  >
-                    Remove
-                  </button>
+                    {moveTargets.length > 0 && (
+                      <button
+                        className="muted py-1 text-xs underline underline-offset-2"
+                        onClick={() => { setEditingId(null); setMovingId((id) => (id === item.id ? null : item.id)) }}
+                        disabled={item.pending}
+                        aria-expanded={movingId === item.id}
+                        aria-label={`Move ${item.name}`}
+                      >
+                        Move
+                      </button>
+                    )}
+                    <button
+                      className="muted py-1 text-xs underline underline-offset-2"
+                      onClick={() => remove(item.id)}
+                      disabled={item.pending}
+                      aria-label={`Remove ${item.name}`}
+                    >
+                      Remove
+                    </button>
+                  </span>
                 </span>
               </div>
 
+              {editingId === item.id && (
+                <ItemEditor
+                  item={item}
+                  onSaved={(details) => applyEdit(item.id, details)}
+                  onCancel={() => setEditingId(null)}
+                />
+              )}
+
               {movingId === item.id && (
-                <div className="enter-banner mt-1.5 flex flex-wrap gap-1.5" role="group" aria-label={`Move ${item.name} to`}>
-                  {moveTargets.map((t) => (
-                    <button
-                      key={t.id}
-                      className="move-chip"
-                      onClick={() => moveOne(item, t.id)}
-                    >
-                      {t.label}
-                      <span className="mono muted ml-1.5 text-[10px]">{t.shelfName}</span>
-                    </button>
-                  ))}
+                <div className="enter-banner mt-1.5 pb-1">
+                  <MovePicker
+                    targets={moveTargets}
+                    zoneId={zoneId}
+                    label={`Move ${item.name} to`}
+                    onPick={(t) => moveOne(item, t.id)}
+                  />
                 </div>
               )}
             </li>
@@ -346,22 +383,12 @@ export function ContainerPanel({
       {moveOpen && (
         <div className="surface enter-banner mt-2 p-2">
           <p className="eyebrow mb-2">Move everything to</p>
-          {moveTargets.length === 0 && (
-            <p className="muted text-sm">No other container in this zone yet.</p>
-          )}
-          <ul className="list-none p-0">
-            {moveTargets.map((t) => (
-              <li key={t.id}>
-                <button
-                  className="w-full py-2 text-left text-sm"
-                  onClick={() => doMove(t.id)}
-                >
-                  {t.label}
-                  <span className="mono muted ml-2 text-xs">{t.shelfName}</span>
-                </button>
-              </li>
-            ))}
-          </ul>
+          <MovePicker
+            targets={moveTargets}
+            zoneId={zoneId}
+            label="Move everything to"
+            onPick={(t) => doMove(t.id)}
+          />
         </div>
       )}
 

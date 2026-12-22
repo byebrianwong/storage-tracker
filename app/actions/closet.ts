@@ -5,7 +5,7 @@ import { z } from 'zod'
 import { supabaseServer } from '@/lib/db/server'
 import { dispatchDrain } from '@/lib/sync/dispatch'
 import { CLOSET_TEMPLATE_IDS, evenSpans } from '@/lib/closet/sides'
-import { applyTemplate, itemsOn } from '@/lib/closet/server'
+import { applyTemplate, refuseIfItems } from '@/lib/closet/server'
 import { CONTAINER_KINDS, MAX_SIDES } from '@/lib/types'
 import type { ActionResult } from './items'
 
@@ -150,8 +150,8 @@ export async function removeSide(input: unknown): Promise<ActionResult> {
     .from('zone_sides').select('id', { count: 'exact', head: true }).eq('zone_id', zoneId)
   if ((sides ?? 0) <= 1) return fail('A closet needs at least one wall')
 
-  const items = await itemsOn(supabase, { sideId: id })
-  if (items > 0) return fail(`Move the ${items} ${items === 1 ? 'item' : 'items'} on this wall out first.`)
+  const refused = await refuseIfItems(supabase, { sideId: id }, 'on this wall')
+  if (refused) return refused
 
   const { error } = await supabase.from('zone_sides').delete().eq('id', id)
   if (error) return fail(error)

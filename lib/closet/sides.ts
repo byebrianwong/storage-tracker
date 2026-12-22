@@ -1,4 +1,4 @@
-import type { ContainerKind, ZoneSide, ZoneWithLayout } from '@/lib/types'
+import type { ContainerKind, MoveTarget, ZoneSide, ZoneWithLayout } from '@/lib/types'
 
 /**
  * Closet sides: the walls of a closet that hold storage.
@@ -56,10 +56,45 @@ export function sideOfContainer(zone: ZoneWithLayout, containerId: string): stri
  * several, "Top shelf" is ambiguous, so the side goes first: "Left / Top shelf".
  * Matches shelf_display_name() in the database, which search and Notion use.
  */
-export function shelfDisplayName(zone: ZoneWithLayout, shelf: Pick<Shelf, 'name' | 'side_id'>): string {
+export function shelfDisplayName(
+  zone: { sides: Pick<ZoneSide, 'id' | 'name'>[] },
+  shelf: Pick<Shelf, 'name' | 'side_id'>,
+): string {
   if (zone.sides.length < 2) return shelf.name
   const side = zone.sides.find((s) => s.id === shelf.side_id)
   return side ? `${side.name} / ${shelf.name}` : shelf.name
+}
+
+/** The parts of a zone that moveTargetsOf reads. */
+export type TargetZone = {
+  id: string
+  name: string
+  sides: Pick<ZoneSide, 'id' | 'name' | 'position'>[]
+  shelves: (Pick<Shelf, 'name' | 'side_id' | 'row_index'> & {
+    containers: Pick<Container, 'id' | 'label' | 'col_start'>[]
+  })[]
+}
+
+/**
+ * Every box in these zones as a place to move an item to. Zones keep the order
+ * given. Inside a zone the boxes go wall by wall, top shelf first, left to
+ * right, which is the order they are drawn in.
+ */
+export function moveTargetsOf(zones: TargetZone[]): MoveTarget[] {
+  return zones.flatMap((zone) => {
+    const wall = new Map(zone.sides.map((side) => [side.id, side.position]))
+    return [...zone.shelves]
+      .sort((a, b) => (wall.get(a.side_id) ?? 0) - (wall.get(b.side_id) ?? 0) || a.row_index - b.row_index)
+      .flatMap((shelf) => [...shelf.containers]
+        .sort((a, b) => a.col_start - b.col_start)
+        .map((c) => ({
+          id: c.id,
+          label: c.label,
+          shelfName: shelfDisplayName(zone, shelf),
+          zoneId: zone.id,
+          zoneName: zone.name,
+        })))
+  })
 }
 
 /* -------------------------------------------------------------------------- */

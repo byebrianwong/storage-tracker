@@ -1,7 +1,7 @@
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { currentHouseholdId } from '@/lib/db/server'
-import { currentFloor, floorPlan, planSignedUrl, zonesForPlan, unsortedCount } from '@/lib/queries'
+import { currentFloor, floorPlan, planSignedUrl, zonesForPlan, unplacedCount, unsortedCount } from '@/lib/queries'
 import { PlanView } from './PlanView'
 
 export default async function PlanPage() {
@@ -18,10 +18,11 @@ export default async function PlanPage() {
     )
   }
 
-  const [planUrl, zones, unsorted] = await Promise.all([
+  const [planUrl, zones, unsorted, unplaced] = await Promise.all([
     planSignedUrl(floor.plan_path as string | null),
     zonesForPlan(floor.id as string),
     unsortedCount(householdId),
+    unplacedCount(householdId),
   ])
 
   const plan = floorPlan(floor)
@@ -48,6 +49,17 @@ export default async function PlanPage() {
         >
           <span className="dot" data-state="pending" aria-hidden="true" />
           Unsorted, {unsorted.count} {unsorted.count === 1 ? 'item' : 'items'} from Notion with no location
+        </Link>
+      )}
+
+      {unplaced > 0 && (
+        <Link
+          href="/unplaced"
+          className="surface enter-banner mb-3 flex items-center gap-2 px-3 py-2 text-sm no-underline"
+          style={{ color: 'var(--ink)', borderColor: 'var(--warn)' }}
+        >
+          <span className="dot" data-state="pending" aria-hidden="true" />
+          {unplaced} {unplaced === 1 ? 'item has' : 'items have'} no location. Choose where {unplaced === 1 ? 'it goes' : 'they go'}.
         </Link>
       )}
 

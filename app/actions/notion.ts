@@ -313,9 +313,25 @@ export async function resolveConflict(input: unknown): Promise<ActionResult<Reso
   const itemId = conflict.item_id as string | null
 
   if (itemId) {
+    // A removed item is hidden from updates, so an item being kept is brought
+    // back first, and an item being removed is written to first.
+    const { archived } = winner.data
+    const setDeleted = async () =>
+      (await supabase.rpc('set_item_deleted', { p_item: itemId, p_deleted: archived })).error
+
+    if (!archived) {
+      const restoreError = await setDeleted()
+      if (restoreError) return { ok: false, error: restoreError.message }
+    }
+
     const patch = await itemPatch(supabase, winner.data)
     const { error } = await supabase.from('items').update(patch).eq('id', itemId)
     if (error) return { ok: false, error: error.message }
+
+    if (archived) {
+      const removeError = await setDeleted()
+      if (removeError) return { ok: false, error: removeError.message }
+    }
 
     // Clear the conflict flag on the link so the sync chip goes quiet. The
     // drain sets it back to synced once the push lands.
@@ -342,7 +358,8 @@ export async function resolveConflict(input: unknown): Promise<ActionResult<Reso
 type WritableSupabase = Awaited<ReturnType<typeof supabaseServer>>
 
 /**
- * Turn a stored sync payload back into an `items` row patch.
+ * Turn a stored sync payload back into an `items` row patch. Whether the item is
+ * removed is not part of it: resolveConflict sets that with set_item_deleted.
  *
  * `location_page_id` is a Notion page id, so it only resolves to a container
  * when a link row exists for it. If it does not, the container is left alone
@@ -358,8 +375,6 @@ async function itemPatch(
     category: payload.category,
     tags: payload.tags,
     notes: payload.notes,
-    // Section 7.5: archived means soft deleted, never a hard delete.
-    deleted_at: payload.archived ? new Date().toISOString() : null,
   }
 
   if (payload.location_page_id) {

@@ -1,7 +1,7 @@
 'use client'
 
 import { createContext, useContext } from 'react'
-import { addItem, deleteItem, moveContents, moveItem } from '@/app/actions/items'
+import { addItem, deleteItem, moveContents, moveItem, updateItem } from '@/app/actions/items'
 
 /**
  * The item writes the panel makes. In the app these are the server actions.
@@ -13,9 +13,12 @@ export type ItemActions = {
   deleteItem: typeof deleteItem
   moveContents: typeof moveContents
   moveItem: typeof moveItem
+  updateItem: typeof updateItem
 }
 
-const ItemActionsContext = createContext<ItemActions>({ addItem, deleteItem, moveContents, moveItem })
+const ItemActionsContext = createContext<ItemActions>({
+  addItem, deleteItem, moveContents, moveItem, updateItem,
+})
 
 export const ItemActionsProvider = ItemActionsContext.Provider
 

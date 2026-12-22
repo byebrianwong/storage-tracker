@@ -1,9 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { ZoneWithLayout } from '@/lib/types'
 import {
-  CLOSET_TEMPLATES, CLOSET_TEMPLATE_IDS, IMPLICIT_SIDE_ID, evenSpans, fitsOnShelf, freeRuns,
-  nextLabel, orderedSides, placeOnShelf, plannedContainers, shelfDisplayName, sideOfContainer,
-  sideView, wallSlots,
+  CLOSET_TEMPLATES, CLOSET_TEMPLATE_IDS, IMPLICIT_SIDE_ID, evenSpans, fitsOnShelf, freeRuns, nextLabel, orderedSides, placeOnShelf, plannedContainers, shelfDisplayName, sideOfContainer, sideView, wallSlots, moveTargetsOf,
 } from './sides'
 
 const container = (id: string, start: number, span: number, label = id) => ({
@@ -146,5 +144,38 @@ describe('templates', () => {
     ])
     const cab = CLOSET_TEMPLATES.cabinet.sides[0]
     expect(plannedContainers(cab.shelves[0], cab, 1).map((c) => c.label)).toEqual(['Upper door 1', 'Upper door 2'])
+  })
+})
+
+describe('moveTargetsOf', () => {
+  const box = (id: string, col_start: number) => ({ id, label: `Box ${id}`, col_start })
+
+  it('lists boxes wall by wall, top shelf first, left to right', () => {
+    const targets = moveTargetsOf([{
+      id: 'z1', name: 'Walk-in',
+      sides: [{ id: 'right', name: 'Right', position: 1 }, { id: 'left', name: 'Left', position: 0 }],
+      shelves: [
+        { name: 'Top', side_id: 'right', row_index: 0, containers: [box('d', 0)] },
+        { name: 'Floor', side_id: 'left', row_index: 3, containers: [box('c', 0)] },
+        { name: 'Top', side_id: 'left', row_index: 2, containers: [box('b', 6), box('a', 0)] },
+      ],
+    }])
+    expect(targets.map((t) => t.id)).toEqual(['a', 'b', 'c', 'd'])
+    // More than one wall, so the wall is part of the shelf name.
+    expect(targets.map((t) => t.shelfName)).toEqual(['Left / Top', 'Left / Top', 'Left / Floor', 'Right / Top'])
+  })
+
+  it('covers every zone, in the order given, and says which one', () => {
+    const zone = (id: string, name: string) => ({
+      id, name, sides: [], shelves: [{ name: 'Shelf', side_id: 'all', row_index: 0, containers: [box(`${id}-box`, 0)] }],
+    })
+    expect(moveTargetsOf([zone('pantry', 'Pantry'), zone('attic', 'Attic')])).toEqual([
+      { id: 'pantry-box', label: 'Box pantry-box', shelfName: 'Shelf', zoneId: 'pantry', zoneName: 'Pantry' },
+      { id: 'attic-box', label: 'Box attic-box', shelfName: 'Shelf', zoneId: 'attic', zoneName: 'Attic' },
+    ])
+  })
+
+  it('skips zones with no boxes', () => {
+    expect(moveTargetsOf([{ id: 'z', name: 'Empty', sides: [], shelves: [] }])).toEqual([])
   })
 })

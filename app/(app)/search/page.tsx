@@ -60,13 +60,17 @@ export default async function SearchPage({
                 </span>
               </Link>
             ) : (
-              <div className="flex items-center gap-3 py-3">
+              <Link
+                href={`/unplaced?item=${r.item_id}`}
+                className="flex items-center gap-3 py-3 no-underline"
+                style={{ color: 'var(--ink)' }}
+              >
                 <ItemIcon item={r} className="shrink-0" />
                 <span className="min-w-0">
                   <span className="text-sm">{r.name}</span>
-                  <span className="mono muted mt-0.5 block text-[11px]">Unsorted</span>
+                  <span className="mono muted mt-0.5 block text-[11px]">No location</span>
                 </span>
-              </div>
+              </Link>
             )}
           </li>
         ))}

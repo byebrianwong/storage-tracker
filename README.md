@@ -157,6 +157,7 @@ app/
   (app)/plan                  floor plan, the home screen
   (app)/zone/[zoneId]         elevation view, container panel
   (app)/search                full search results
+  (app)/unplaced              items that are not in any box, with a place picker
   (app)/setup/plan            draw the plan (walls, rooms, doors, closets), image optional
   (app)/setup/zone/[zoneId]   closet editor: walls, shelves, containers
   (app)/settings/sync         Notion connection, sync log, conflicts
@@ -176,7 +177,7 @@ lib/
 components/
   plan/       PlanCanvas, PlanEditor
   elevation/  ElevationCanvas
-  items/      ContainerPanel, AddItemForm
+  items/      ContainerPanel, AddItemForm, ItemEditor, MovePicker
 supabase/migrations/
 ```
 

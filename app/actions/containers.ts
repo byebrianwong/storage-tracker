@@ -6,7 +6,7 @@ import { supabaseServer } from '@/lib/db/server'
 import { dispatchDrain } from '@/lib/sync/dispatch'
 import { validateShelf } from '@/lib/geometry/validateShelf'
 import { CONTAINER_KINDS } from '@/lib/types'
-import { itemsOn, type Supabase } from '@/lib/closet/server'
+import { refuseIfItems, type Supabase } from '@/lib/closet/server'
 import type { ActionResult } from './items'
 
 function revalidateZone(zoneId: string) {
@@ -74,10 +74,8 @@ export async function removeShelf(input: unknown): Promise<ActionResult> {
   if (!parsed.success) return { ok: false, error: 'Invalid shelf' }
 
   const supabase = await supabaseServer()
-  const items = await itemsOn(supabase, { shelfId: parsed.data.id })
-  if (items > 0) {
-    return { ok: false, error: `Move the ${items} ${items === 1 ? 'item' : 'items'} on this shelf out first.` }
-  }
+  const refused = await refuseIfItems(supabase, { shelfId: parsed.data.id }, 'on this shelf')
+  if (refused) return refused
 
   const { error } = await supabase.from('shelves').delete().eq('id', parsed.data.id)
   if (error) return { ok: false, error: error.message }

@@ -68,7 +68,7 @@ export function SearchBox() {
 
   function go(hit: SearchHit) {
     setOpen(false)
-    if (!hit.location) { router.push('/search?q=' + encodeURIComponent(q)); return }
+    if (!hit.location) { router.push(`/unplaced?item=${hit.item_id}`); return }
     router.push(`/zone/${hit.location.zone_id}?container=${hit.location.container_id}`)
   }
 
@@ -135,7 +135,7 @@ export function SearchBox() {
                   <span className="mono muted mt-0.5 block text-[11px]">
                     {hit.location
                       ? `${hit.location.zone_name} / ${hit.location.shelf_name} / ${hit.location.container_label}`
-                      : 'Unsorted'}
+                      : 'No location'}
                   </span>
                 </span>
               </span>
