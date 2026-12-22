@@ -29,7 +29,8 @@ export interface SyncStore {
    * Implementations MUST run `set local app.sync_context = 'notion'` inside the
    * same transaction as the write. See DECISIONS.md decision 2.
    */
-  applyInbound(fn: InboundWrite): Promise<void>
+  /** Returns the id of the item written, which is the new id on an insert. */
+  applyInbound(fn: InboundWrite): Promise<string>
 
   recordConflict(householdId: string, itemId: string, app: unknown, notion: unknown): Promise<void>
   startRun(kind: string, householdId: string | null): Promise<string>
@@ -178,13 +179,14 @@ export function supabaseSyncStore(db: ServiceClient): SyncStore {
     },
 
     async applyInbound(write) {
-      const { error } = await db.rpc('apply_inbound_item', {
+      const { data, error } = await db.rpc('apply_inbound_item', {
         p_item_id: write.itemId ?? null,
         p_household_id: write.householdId,
         p_values: write.values,
         p_insert: write.insert ?? false,
       })
       if (error) throw error
+      return data as string
     },
 
     async recordConflict(householdId, itemId, app, notion) {

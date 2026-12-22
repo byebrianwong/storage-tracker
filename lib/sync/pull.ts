@@ -73,13 +73,15 @@ export async function pullPage(
     return 'dropped_echo_hash'
   }
 
-  const appId = readAppId(page)
+  // The link row is the record of which item this page belongs to. Check it
+  // first: a row created in Notion has no App ID until the app next pushes it.
+  const appId = link?.entity_type === 'item' ? link.entity_id : readAppId(page)
   const existing = appId ? await deps.store.getItem(appId) : null
 
   // A page whose App ID points at nothing, and with no link row, is a row a
   // human created in Notion.
   if (!existing) {
-    return createFromNotion(deps, page, payload)
+    return createFromNotion(deps, page, payload, inboundHash)
   }
 
   const trashed = isPageTrashed(page)
@@ -164,13 +166,13 @@ async function apply(
 }
 
 async function createFromNotion(
-  deps: PullDeps, page: NotionPage, payload: ItemSyncPayload,
+  deps: PullDeps, page: NotionPage, payload: ItemSyncPayload, inboundHash: string,
 ): Promise<PullOutcome> {
   if (isPageTrashed(page)) return 'skipped' // archived before we ever saw it
 
   const containerId = await resolveContainer(deps, payload.location_page_id, null)
 
-  await deps.store.applyInbound({
+  const itemId = await deps.store.applyInbound({
     householdId: deps.householdId,
     insert: true,
     values: {
@@ -181,6 +183,21 @@ async function createFromNotion(
       notes: payload.notes,
       container_id: containerId,
     },
+  })
+
+  // Record which page this item came from. Without this row the next webhook
+  // or reconcile can't match the page to the item and creates it again.
+  await deps.store.upsertLink({
+    householdId: deps.householdId,
+    entityType: 'item',
+    entityId: itemId,
+    notionPageId: page.id,
+    dataSourceId: deps.itemsDataSourceId,
+    lastEditedTime: page.last_edited_time,
+    // The item now holds exactly what the page holds, so a push would send
+    // this. Recording it drops the echo if one comes back.
+    pushedHash: inboundHash,
+    status: 'synced',
   })
 
   return 'created'
